@@ -283,7 +283,7 @@ test('CR: the rollback drops the table and its ledger row', RED, () => {
 
 // ── ST and DF: two probes ────────────────────────────────────────────────
 
-test('ST: every K section of the term quote click probe is timed, and the timings print', RED, () => {
+test('ST: every K section of the term quote click probe is timed, and the timings print', () => {
   const p = js('scripts/probe-term-quote-tab-click.mjs')
   for (let k = 1; k <= 12; k++) assert.equal(count(p, `section('K${k}')`), 1, `K${k} is timed once`)
   assert.match(p, /printSections\(\)/)

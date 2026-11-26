@@ -36,6 +36,17 @@ const TAG = process.argv[2] ?? 'tqclick'
 const SHOT_DIR = '.verify/term-quotes'
 const results = []
 const check = (label, pass, detail = '') => { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'}  ${label}${detail ? `  [${detail}]` : ''}`) }
+// ── ST (TIDY_1, John 2026-11-26): WHERE THE TIME WENT ────────────────────
+// Each K section is marked when it starts; the table prints in `finally`, so
+// a run that fails or throws part-way still says which section was slow and
+// which one it died in (the last one listed, with no successor).
+const SECTIONS = []
+const section = (name) => { const now = Date.now(); const last = SECTIONS.at(-1); if (last && last.ms === undefined) last.ms = now - last.t0; SECTIONS.push({ name, t0: now }) }
+const printSections = () => {
+  const last = SECTIONS.at(-1); if (last && last.ms === undefined) last.ms = Date.now() - last.t0
+  console.log('\nsection timings:')
+  for (const s of SECTIONS) console.log(`  ${s.name.padEnd(9)} ${String(s.ms).padStart(7)}ms`)
+}
 const must = ({ data, error }, what) => { if (error) throw new Error(`${what}: ${error.message}`); return data }
 const money = (n) => (n === null || n === undefined ? '--' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const sleepless = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, { timeout: ms }, arg).then(() => true, () => false)
@@ -56,6 +67,7 @@ const recordPayload = async () => must(await db.from('record_revisions').select(
   .order('revision_number', { ascending: false }).limit(1).single(), 'latest revision')
 let browser
 try {
+  section('setup')
   browser = await puppeteer.launch({ headless: 'new' })
   const page = await browser.newPage()
   await page.setViewport({ width: 1240, height: 1000 })
@@ -142,12 +154,14 @@ try {
   await open()
 
   // ── K1 ──
+  section('K1')
   const tabs = await page.evaluate(() => [...document.querySelectorAll('#opp-detail-tabs .detail-tab')].map((t) => t.textContent.trim()))
   check('K1: the tab order begins Reference | Term quote | Commercials | Assessment', JSON.stringify(tabs.slice(0, 4)) === JSON.stringify(['Reference', 'Term quote', 'Commercials', 'Assessment']), tabs.join(' | '))
   const landing = await page.evaluate(() => document.querySelector('#opp-detail-tabs .detail-tab.active')?.textContent.trim())
   check('K1: the landing tab is Reference', landing === 'Reference', landing)
 
   // ── K2 ──
+  section('K2')
   await tab('term')
   const mounted = await sleepless(page, () => !!document.querySelector('#opp-tab-term [data-testid="tp-units-safesight"]'))
   check('K2: the bound Term Pricing screen mounts in the Term quote tab', mounted)
@@ -155,6 +169,7 @@ try {
   check('K2: no admin settings editors and no standalone header in the tab', noSettings)
 
   // ── K3 ──
+  section('K3')
   await typeInto('#opp-tab-term [data-testid="tp-units-safesight"]', '60')
   await page.click('#opp-tab-term [data-testid="tp-ladder-120"]')
   const priced = await sleepless(page, (t) => document.querySelector('#opp-tab-term [data-testid="tp-p-base"]')?.textContent.trim() === t, money(expected60.tcv))
@@ -164,6 +179,7 @@ try {
   check('K3: an edit is not a write: the record holds no quote until a version is saved', !beforeSave.payload?.termQuote)
 
   // ── K4 ──
+  section('K4')
   await typeInto('#opp-tab-term [data-testid="tq-reason"]', `${TAG} first term price`)
   await page.click('#opp-tab-term [data-testid="tq-save"]')
   const savedOne = await sleepless(page, async () => true, null, 1).then(async () => {
@@ -179,6 +195,7 @@ try {
   check('K4: the headline is that quote\'s Base TCV on today\'s settings', head.total_contract_value === expected60.tcv, `${head.total_contract_value} vs ${expected60.tcv}`)
 
   // ── K5 ──
+  section('K5')
   await open(); await tab('term')
   await sleepless(page, () => /as V1\.0 for approval$/.test(document.querySelector('#opp-tab-term [data-testid="tq-submit"]')?.textContent.trim() ?? ''))
   const submitLabel = await page.$eval('#opp-tab-term [data-testid="tq-submit"]', (e) => e.textContent.trim())
@@ -189,6 +206,7 @@ try {
     && issued?.frozen_figures?.page?.ask?.baseTcv === expected60.tcv, `${submitLabel}; ${issued?.major}.${issued?.minor} ${issued?.frozen_figures?.kind}`)
 
   // ── K6 ──
+  section('K6')
   await open(); await tab('commercial')
   const inactive = await sleepless(page, () => document.querySelector('#opp-tab-commercial [data-testid="pm-inactive"] .pm-inactive-head')?.textContent.trim() === 'Not in use. This deal is priced by Term quote.')
   const formHidden = await page.evaluate(() => getComputedStyle(document.getElementById('deal-form-root')).display === 'none'
@@ -197,6 +215,7 @@ try {
   check('K6: and only that: the deal form and its version card are not displayed (computed style)', formHidden)
 
   // ── K7 ──
+  section('K7')
   await page.evaluate((id) => navigate('opportunity-approval', id), opp.oppId)
   const askShown = await sleepless(page, (t) => document.querySelector('[data-testid="tq-ask-base"]')?.textContent.trim() === t, money(expected60.tcv), 30000)
   const card = cashFlowCard(expected60.quote)
@@ -211,6 +230,7 @@ try {
   check('K7: the two chips', cf.chips.length === 2 && cf.chips.some((c) => /No deal discount: priced at list/.test(c)), JSON.stringify(cf.chips))
 
   // ── K8: V1.0 approved (admin fixture), then V2.0 under review ──
+  section('K8')
   // Approval needs a person other than the requester; written by admin and
   // declared. The page reads the approval through the request's
   // frozen_version_id, which is the system's own join.
@@ -248,6 +268,7 @@ try {
   await page.setViewport({ width: 1240, height: 1000 })
 
   // ── K9: factoring on, the tab against the standalone screen ──
+  section('K9')
   const factoringOn = async (root) => {
     await page.click(`${root} [data-testid="tp-tab-payment"]`)
     await page.waitForSelector(`${root} [data-testid="tp-factoring-toggle"]`, { timeout: 10000 })
@@ -271,6 +292,7 @@ try {
   check('K9: and equals the standalone screen\'s for the same inputs, character for character', !!tabCf && tabCf === standCf, `tab ${tabCf?.length} chars, standalone ${standCf?.length}`)
 
   // ── K10 ──
+  section('K10')
   await open(); await tab('term')
   // K1 (2026-11-25): the merged gate's red was this click sending NO request.
   // The control is now read and made to be live before it is clicked.
@@ -286,6 +308,7 @@ try {
   check('K10: and back, from the Commercials tab\'s selector', m === 'term_quote', m)
 
   // ── K11: the TAGGED FIXTURE draft, seeded by the service role ──
+  section('K11')
   // Its snapshot is today's parameters with ONE value moved (SafeSight at 120
   // months, +10.00), so the banner has exactly one thing to say. Live
   // settings are not touched; the difference lives only in the fixture row.
@@ -314,6 +337,7 @@ try {
   await page.setViewport({ width: 1240, height: 1000 })
 
   // ── K12: the win (admin stage write and an approved raise, declared) ──
+  section('K12')
   must(await db.from('transition_requests').insert({
     record_id: opp.oppId, record_type: 'opportunity', from_stage: rec.status, to_stage: 'Closed Won', kind: 'transition', status: 'approved',
     frozen_revision: v2.revision_number, frozen_version_id: v2.id, requested_by: session.user.id,
@@ -337,8 +361,10 @@ try {
 
   check('no uncaught page error', pageErrors.length === 0, pageErrors.join(' | '))
 } finally {
+  section('teardown')
   await browser?.close()
   await tearDown(TAG)
+  printSections()
 }
 const failed = results.filter((x) => !x).length
 console.log(`\n${results.length - failed}/${results.length} checks passed`)
