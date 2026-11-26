@@ -165,7 +165,7 @@ function bodyOf(path, name) {
 }
 const FNS = [[MIG_A, 'create_test_bed_from_contact'], [MIG_B, 'create_opportunity_from_contact']]
 
-test('AT/RC: both functions run as the caller, never as the owner', RED, () => {
+test('AT/RC: both functions run as the caller, never as the owner', () => {
   for (const [p, f] of FNS) {
     const b = bodyOf(p, f)
     assert.match(b, /security invoker/i, f)
@@ -173,7 +173,7 @@ test('AT/RC: both functions run as the caller, never as the owner', RED, () => {
   }
 })
 
-test('AT/RC: neither function swallows an error, and both can raise', RED, () => {
+test('AT/RC: neither function swallows an error, and both can raise', () => {
   for (const [p, f] of FNS) {
     const b = bodyOf(p, f)
     assert.doesNotMatch(b, /\bexception\s+when\b/i, `${f} must not catch: a swallowed error commits a partial create`)
@@ -181,7 +181,7 @@ test('AT/RC: neither function swallows an error, and both can raise', RED, () =>
   }
 })
 
-test('RC: both issue the reference code INSIDE, from the contact\'s own industry', RED, () => {
+test('RC: both issue the reference code INSIDE, from the contact\'s own industry', () => {
   for (const [p, f] of FNS) {
     const b = bodyOf(p, f)
     assert.match(b, /public\.issue_reference_number\(p_country_code, v_industry\)/, f)
@@ -190,7 +190,7 @@ test('RC: both issue the reference code INSIDE, from the contact\'s own industry
   }
 })
 
-test('AT: the test bed function makes all four writes, and its one audit row is on the bed', RED, () => {
+test('AT: the test bed function makes all four writes, and its one audit row is on the bed', () => {
   const b = bodyOf(MIG_A, 'create_test_bed_from_contact')
   for (const t of ['records', 'record_revisions', 'record_contacts', 'audit_log']) {
     assert.equal(count(b, `insert into public.${t} `), 1, `exactly one insert into ${t}`)
@@ -199,7 +199,7 @@ test('AT: the test bed function makes all four writes, and its one audit row is 
   assert.match(b, /v_contact\.parent_record_id is null/, 'the account is read from the contact and required')
 })
 
-test('AT/RC: both are granted to authenticated; B is dropped before it is recreated', RED, () => {
+test('AT/RC: both are granted to authenticated; B is dropped before it is recreated', () => {
   assert.match(stripSql(maybe(MIG_A)), /grant execute on function public\.create_test_bed_from_contact\(uuid, jsonb, text\) to authenticated/)
   const b = stripSql(maybe(MIG_B))
   assert.match(b, /grant execute on function public\.create_opportunity_from_contact\(uuid, jsonb, text, numeric\) to authenticated/)
@@ -207,7 +207,7 @@ test('AT/RC: both are granted to authenticated; B is dropped before it is recrea
   assert.ok(drop >= 0 && drop < b.indexOf('create function public.create_opportunity_from_contact('), 'a parameter cannot be renamed in place')
 })
 
-test('AT: the route makes ONE call and none of the five writes itself', RED, () => {
+test('AT: the route makes ONE call and none of the five writes itself', () => {
   const src = js('src/routes/contacts.js')
   const route = src.slice(src.indexOf("app.post('/contacts/:id/create-test-bed'"))
   assert.ok(route.length > 100, 'the route exists')
@@ -216,7 +216,7 @@ test('AT: the route makes ONE call and none of the five writes itself', RED, () 
     assert.equal(route.includes(w), false, `the route still does ${w} itself`)
 })
 
-test('RC: the opportunity route issues no code itself and passes the country code', RED, () => {
+test('RC: the opportunity route issues no code itself and passes the country code', () => {
   const src = js('src/routes/contacts.js')
   const route = src.slice(src.indexOf("app.post('/contacts/:id/create-opportunity'"), src.indexOf("app.get('/contacts/:id/test-bed-name-suggestion'"))
   assert.ok(route.includes("rpc('create_opportunity_from_contact'"), 'the route still calls the function')
@@ -225,13 +225,13 @@ test('RC: the opportunity route issues no code itself and passes the country cod
   assert.equal(route.includes('p_reference_code'), false)
 })
 
-test('AT: rollback A drops the function and its ledger row', RED, () => {
+test('AT: rollback A drops the function and its ledger row', () => {
   const r = stripSql(maybe(RB_A))
   assert.match(r, /drop function if exists public\.create_test_bed_from_contact\(uuid, jsonb, text\)/)
   assert.match(r, /delete from supabase_migrations\.schema_migrations where version = '20261126000001'/)
 })
 
-test('RC: rollback B is its generator\'s output, restoring 20261122000001\'s function byte for byte', RED, async () => {
+test('RC: rollback B is its generator\'s output, restoring 20261122000001\'s function byte for byte', async () => {
   const gen = await import('../gen-tidy-1-rollbacks.mjs')
   assert.equal(maybe(RB_B), gen.renderRollbackB(), 'regenerate: node scripts/gen-tidy-1-rollbacks.mjs')
   const src = read('supabase/migrations/20261122000001_create_opportunity_from_any_visible_contact.sql')
