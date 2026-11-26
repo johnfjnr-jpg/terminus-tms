@@ -351,6 +351,43 @@ try {
   const after2 = await latest(T)
   check('S6 CR1: and a listed one lands (the success path)', okWrite.status === 200 && after2.revision_number > after.revision_number && after2.payload.country === 'Singapore', `${okWrite.status}`)
 
+  // ── S6a: CR1a, a listed country sent in another case is STORED as listed ─
+  // John 2026-11-26: every stored value is an exact listed name. Live on the
+  // two rows the table holds before D, so it runs on every gate.
+  const r6 = await latest(T)
+  const folded = await api('PATCH', `/opportunities/${T}`, { payload: { country: 'SINGAPORE', commCountry: 'iceland' }, expected_revision: r6.revision_number })
+  const r6b = await latest(T)
+  check('S6a CR1a: "SINGAPORE" and "iceland" land and are STORED as "Singapore" and "Iceland", read from the database',
+    folded.status === 200 && r6b.revision_number > r6.revision_number && r6b.payload.country === 'Singapore' && r6b.payload.commCountry === 'Iceland',
+  `${folded.status} ${r6b.payload.country} / ${r6b.payload.commCountry}`)
+
+  // ── S6b: CR1a, accents, on the server and from the click ────────────────
+  // Needs an accented row, which only migration D brings. Before D this reads
+  // as waiting; once the table is the full list (249 rows) a missing Côte
+  // d'Ivoire FAILS rather than skipping, so the gate cannot pass it silently.
+  const ivory = (list.data ?? []).find((r) => r.country === "Côte d'Ivoire")
+  if (!ivory) {
+    check('S6b CR1a: no Côte d\'Ivoire only because D is not applied yet', (list.data?.length ?? 0) < 249, `${list.data?.length} rows`)
+    read('S6b CR1a accents', `waits for migration D: country_regions holds ${list.data?.length} rows and no Côte d'Ivoire`)
+  } else {
+    const r7 = await latest(T)
+    const acc = await api('PATCH', `/opportunities/${T}`, { payload: { country: "cote d'ivoire", region: ivory.region }, expected_revision: r7.revision_number })
+    const r7b = await latest(T)
+    check('S6b CR1a: "cote d\'ivoire" lands and is STORED as "Côte d\'Ivoire", read from the database',
+      acc.status === 200 && r7b.revision_number > r7.revision_number && r7b.payload.country === "Côte d'Ivoire", `${acc.status} ${r7b.payload.country}`)
+    await open(T); await tab('reference')
+    await sleepless(page, () => document.querySelector('#ref-root [data-testid="display-country"]')?.textContent.trim() === "Côte d'Ivoire")
+    await page.click('#ref-root [data-testid="display-commCountry"]')
+    await page.waitForSelector('#ref-root [data-testid="input-commCountry"]', { visible: true, timeout: 10000 })
+    await page.$eval('#ref-root [data-testid="input-commCountry"]', (e) => e.select())
+    await page.keyboard.press('Backspace'); await page.keyboard.type('curacao')
+    await sleepless(page, () => document.querySelectorAll('#ref-root [data-field="commCountry"] [role="option"]').length > 0, null, 5000)
+    const cur = await page.$$eval('#ref-root [data-field="commCountry"] [role="option"]', (o) => o.map((x) => x.textContent))
+    check('S6b CR1a: typing "curacao" from the click lists Curaçao', JSON.stringify(cur) === JSON.stringify(['Curaçao']), JSON.stringify(cur))
+    await page.keyboard.press('Escape')
+    await sleepless(page, () => document.querySelector('#ref-root [data-testid="display-commCountry"]')?.textContent.trim() === 'Iceland', null, 5000)
+  }
+
   // ── S7: the Commercials-priced deal with a stored custom country ────────
   await open(C); await tab('reference')
   await sleepless(page, () => document.querySelector('#ref-root [data-testid="display-country"]')?.textContent.trim() === 'custom: Singaore')
