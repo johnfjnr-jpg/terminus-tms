@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Term quote tab mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0e0f11;color:#e6e7ea;font-family:'IBM Plex Sans',sans-serif;padding:32px}
+.board{margin:0 0 56px} .board h2{font-size:16px;font-weight:600;margin:0 0 12px;color:#c9ccd2}
+.board > div{width:1240px;overflow:hidden;border:1px solid #2b2d31}
+#b1 .lab{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#c9ccd2}
+#b1 .ttl{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6fcf97;padding-bottom:10px;border-bottom:1px solid #3a3c41;margin-bottom:2px}
+#b1 .card{border:1px solid #3a3c41;padding:14px 14px 6px}
+#b1 .row{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;min-height:40px;border-bottom:1px solid #2b2d31;gap:8px}
+#b1 .row:last-child{border-bottom:0}
+#b1 .val{font-size:14px;color:#e6e7ea}
+#b1 .mut{font-size:14px;color:#8f939b}
+#b1 .sel{appearance:none;background:#121316;border:1px solid #4a4d53;color:#e6e7ea;font:inherit;font-size:14px;padding:6px 28px 6px 10px;border-radius:4px;background-image:linear-gradient(45deg,transparent 50%,#c9ccd2 50%),linear-gradient(135deg,#c9ccd2 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+#b1 .hint{font-size:11px;color:#a3a7af;margin-top:3px}
+#b1 .new{outline:1px dashed #6fcf97;outline-offset:3px}
+#b1 .fig{padding:12px 14px;border-right:1px solid #3a3c41;border-bottom:1px solid #3a3c41;min-height:62px}
+#b1 .fv{font-size:17px;color:#e6e7ea;margin-top:6px}
+#b1 .tab{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c9ccd2;padding:8px 4px;background:none;border:0}
+#b1 .tab.on{color:#e6e7ea;border-bottom:2px solid #6fcf97}
+#b2 .lab{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#c9ccd2}
+#b2 .ttl{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6fcf97;padding-bottom:10px;border-bottom:1px solid #3a3c41;margin-bottom:2px}
+#b2 .card{border:1px solid #3a3c41;padding:14px 14px 6px}
+#b2 .row{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;min-height:40px;border-bottom:1px solid #2b2d31;gap:8px}
+#b2 .row:last-child{border-bottom:0}
+#b2 .val{font-size:14px;color:#e6e7ea}
+#b2 .mut{font-size:14px;color:#8f939b}
+#b2 .sel{appearance:none;background:#121316;border:1px solid #4a4d53;color:#e6e7ea;font:inherit;font-size:14px;padding:6px 28px 6px 10px;border-radius:4px;background-image:linear-gradient(45deg,transparent 50%,#c9ccd2 50%),linear-gradient(135deg,#c9ccd2 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+#b2 .num{background:#121316;border:1px solid #4a4d53;color:#e6e7ea;font:inherit;font-size:14px;padding:6px 10px;border-radius:4px;width:64px;text-align:right}
+#b2 .hint{font-size:11px;color:#a3a7af;margin-top:3px}
+#b2 .new{outline:1px dashed #6fcf97;outline-offset:3px}
+#b2 .fig{padding:12px 14px;border-right:1px solid #3a3c41;border-bottom:1px solid #3a3c41;min-height:62px}
+#b2 .fv{font-size:17px;color:#e6e7ea;margin-top:6px}
+#b2 .tab{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c9ccd2;padding:8px 4px;background:none;border:0}
+#b2 .tab.on{color:#e6e7ea;border-bottom:2px solid #6fcf97}
+#b3 .lab{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#c9ccd2}
+#b3 .ttl{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6fcf97;padding-bottom:10px;border-bottom:1px solid #3a3c41;margin-bottom:6px}
+#b3 .card{border:1px solid #3a3c41;padding:14px}
+#b3 .row{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:start;padding:9px 0;border-bottom:1px solid #2b2d31;gap:8px}
+#b3 .row:last-child{border-bottom:0}
+#b3 .mut{font-size:14px;color:#8f939b}
+#b3 .box{background:#121316;border:1px solid #4a4d53;color:#e6e7ea;font-size:14px;padding:6px 10px;border-radius:4px;display:inline-block;min-width:180px}
+#b3 .menu{background:#121316;border:1px solid #4a4d53;border-radius:4px;margin-top:4px;min-width:200px}
+#b3 .opt{padding:7px 10px;font-size:14px;color:#e6e7ea;border-bottom:1px solid #24262a}
+#b3 .opt.on{background:#1f2a22}
+#b3 .opt.dim{color:#a3a7af;font-size:12px}
+#b3 .hint{font-size:11px;color:#a3a7af;margin-top:4px}
+#b3 .amb{color:#e9c46a}
+#b3 .cap{font-size:13px;color:#a3a7af;margin-top:8px;line-height:1.5}
+</style></head><body>
+<h1 style="font-size:22px;margin:0 0 8px">Term quote tab on the opportunity: approved mockup</h1>
+<p style="color:#a3a7af;font-size:13px;margin:0 0 32px">Approved by John, 2026-11-20. Six artboards at a 1240 viewport (876px opportunity pane). Exported from the canvas "Term quote tab on the opportunity".</p>
+<section class="board"><h2>1 · Term-priced deal: header with Pricing, Country then Region, Contract Duration dropdown (1240)</h2><div id="b1">
+<div style="width:1240px;height:1280px;box-sizing:border-box;background:#17181b;color:#e6e7ea;font-family:'IBM Plex Sans',sans-serif;display:flex">
+<nav style="width:215px;flex-shrink:0;border-right:1px solid #2b2d31;padding:28px 20px;box-sizing:border-box">
+<div style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.12em">TERMINUS · TMS</div>
+</nav>
+<main style="width:1025px;padding:30px 0 0 87px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+<div style="width:876px">
+<div class="lab" style="color:#6fcf97">Opportunity</div>
+<div style="font-size:26px;margin-top:8px">looney tunes 5 opportunity</div>
+<div class="mut" style="margin-top:4px">looney tunes cartoons</div>
+</div>
+
+<section aria-label="Headline" style="width:876px;border:1px solid #3a3c41;border-right:0;border-bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">
+<div class="fig"><div class="lab">Total contract value</div><div class="fv">[TCV at 60 months]</div></div>
+<div class="fig"><div class="lab">Probability</div><div class="fv">10%</div></div>
+<div class="fig"><div class="lab">Weighted amount</div><div class="fv">[weighted]</div></div>
+<div class="fig"><div class="lab">Est. close date</div><div class="fv" style="font-style:italic;font-size:14px;color:#a3a7af">not recorded</div></div>
+<div class="fig"><div class="lab">Age</div><div class="fv">Today</div></div>
+<div class="fig"><div class="lab">Approved version</div><div class="fv" style="font-style:italic;font-size:14px;color:#a3a7af">None</div></div>
+<div class="fig"><div class="lab">Working version</div><div class="fv" style="font-style:italic;font-size:14px;color:#a3a7af">None</div></div>
+<div class="fig new"><div class="lab">Pricing</div><div class="fv">Term pricing</div></div>
+</section>
+
+<div role="tablist" style="width:876px;display:flex;gap:22px;border-bottom:1px solid #2b2d31">
+<button class="tab on" role="tab" aria-selected="true">Reference</button><button class="tab" role="tab">Term quote</button><button class="tab" role="tab">Assessment</button>
+</div>
+
+<div style="width:876px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start">
+<section class="card">
+<div class="ttl">Terminus details</div>
+<div class="row"><span class="lab">Terminus reference</span><span class="mut">TT-SGP-SMARTC-126</span></div>
+<div class="row"><span class="lab">Opportunity type</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Opportunity owner</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Comm. auth</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Tech. auth</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Legal auth</span><span class="mut">--</span></div>
+<div class="row new"><label class="lab" for="m-country">Country</label><select id="m-country" class="sel"><option>Singapore</option></select></div>
+<div class="row new"><label class="lab" for="m-region">Region</label><div><select id="m-region" class="sel"><option>APAC</option></select><div class="hint">Filled from Country. You can change it.</div></div></div>
+<div class="row"><span class="lab">Stage</span><span class="mut">Qualification</span></div>
+</section>
+
+<section class="card">
+<div class="ttl">Customer details</div>
+<div class="row"><span class="lab">Account</span><span class="mut">looney tunes cartoons</span></div>
+<div class="row"><span class="lab">Client lead</span><span class="val">Road Runner</span></div>
+<div class="row"><span class="lab">Proposal address</span><label class="mut" style="display:flex;gap:8px;align-items:center"><input type="checkbox"> Same as account</label></div>
+<div class="row"><span class="lab">Address line 1</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Address line 2</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">City</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Postcode / ZIP</span><span class="mut">--</span></div>
+<div class="row new"><label class="lab" for="c-country">Country</label><select id="c-country" class="sel"><option>Choose a country</option></select></div>
+<div class="row new"><label class="lab" for="c-region">Region</label><div><select id="c-region" class="sel"><option>--</option></select><div class="hint">Filled from Country. You can change it.</div></div></div>
+</section>
+
+<section class="card">
+<div class="ttl">Key dates</div>
+<div class="row"><span class="lab">Date created</span><span class="mut">26/11/2026</span></div>
+<div class="row"><span class="lab">Est. close date</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Est. close date moves</span><span class="mut">0</span></div>
+<div class="row"><span class="lab">Actual close date</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Est. go live</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Actual go live</span><span class="mut">--</span></div>
+<div class="row new"><span class="lab">Pricing method</span><div><div role="group" aria-label="Pricing method" style="display:inline-flex;border:1px solid #4a4d53;border-radius:4px;overflow:hidden"><button style="background:#6fcf97;color:#0f1a12;border:0;padding:6px 14px;font:inherit;font-size:13px;font-weight:600" aria-pressed="true">Term pricing</button><button style="background:transparent;color:#c9ccd2;border:0;padding:6px 14px;font:inherit;font-size:13px" aria-pressed="false">Custom</button></div><div class="hint">Decides the pricing tab and how the term is set.</div></div></div>
+<div class="row new"><label class="lab" for="m-dur">Contract duration</label><div><select id="m-dur" class="sel"><option>5 years (60 months)</option></select><div class="hint">Same term as the Term quote tab.</div></div></div>
+</section>
+</div>
+</main>
+</div>
+</div></section>
+<section class="board"><h2>2 · Commercials deal: Contract Duration stays custom months (1240)</h2><div id="b2">
+<div style="width:1240px;height:1280px;box-sizing:border-box;background:#17181b;color:#e6e7ea;font-family:'IBM Plex Sans',sans-serif;display:flex">
+<nav style="width:215px;flex-shrink:0;border-right:1px solid #2b2d31;padding:28px 20px;box-sizing:border-box">
+<div style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.12em">TERMINUS · TMS</div>
+</nav>
+<main style="width:1025px;padding:30px 0 0 87px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+<div style="width:876px">
+<div class="lab" style="color:#6fcf97">Opportunity</div>
+<div style="font-size:26px;margin-top:8px">[Custom-priced opportunity]</div>
+<div class="mut" style="margin-top:4px">[Account]</div>
+</div>
+
+<section aria-label="Headline" style="width:876px;border:1px solid #3a3c41;border-right:0;border-bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">
+<div class="fig"><div class="lab">Total contract value</div><div class="fv">[TCV]</div></div>
+<div class="fig"><div class="lab">Probability</div><div class="fv">[%]</div></div>
+<div class="fig"><div class="lab">Weighted amount</div><div class="fv">[weighted]</div></div>
+<div class="fig"><div class="lab">Est. close date</div><div class="fv">[date]</div></div>
+<div class="fig"><div class="lab">Age</div><div class="fv">[age]</div></div>
+<div class="fig"><div class="lab">Approved version</div><div class="fv">[V1.0]</div></div>
+<div class="fig"><div class="lab">Working version</div><div class="fv">[V1.1]</div></div>
+<div class="fig new"><div class="lab">Pricing</div><div class="fv">Custom</div></div>
+</section>
+
+<div role="tablist" style="width:876px;display:flex;gap:22px;border-bottom:1px solid #2b2d31">
+<button class="tab on" role="tab" aria-selected="true">Reference</button><button class="tab" role="tab">Custom pricing</button><button class="tab" role="tab">Assessment</button>
+</div>
+
+<div style="width:876px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start">
+<section class="card">
+<div class="ttl">Terminus details</div>
+<div class="row"><span class="lab">Terminus reference</span><span class="mut">[TT-SGP-…]</span></div>
+<div class="row"><span class="lab">Opportunity type</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Opportunity owner</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Comm. auth</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Tech. auth</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Legal auth</span><span class="mut">--</span></div>
+<div class="row new"><label class="lab" for="m-country">Country</label><select id="m-country" class="sel"><option>Singapore</option></select></div>
+<div class="row new"><label class="lab" for="m-region">Region</label><div><select id="m-region" class="sel"><option>APAC</option></select><div class="hint">Filled from Country. You can change it.</div></div></div>
+<div class="row"><span class="lab">Stage</span><span class="mut">[stage]</span></div>
+</section>
+
+<section class="card">
+<div class="ttl">Customer details</div>
+<div class="row"><span class="lab">Account</span><span class="mut">[Account]</span></div>
+<div class="row"><span class="lab">Client lead</span><span class="val">[Contact]</span></div>
+<div class="row"><span class="lab">Proposal address</span><label class="mut" style="display:flex;gap:8px;align-items:center"><input type="checkbox"> Same as account</label></div>
+<div class="row"><span class="lab">Address line 1</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Address line 2</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">City</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Postcode / ZIP</span><span class="mut">--</span></div>
+<div class="row new"><label class="lab" for="c-country">Country</label><select id="c-country" class="sel"><option>Choose a country</option></select></div>
+<div class="row new"><label class="lab" for="c-region">Region</label><div><select id="c-region" class="sel"><option>--</option></select><div class="hint">Filled from Country. You can change it.</div></div></div>
+</section>
+
+<section class="card">
+<div class="ttl">Key dates</div>
+<div class="row"><span class="lab">Date created</span><span class="mut">[date]</span></div>
+<div class="row"><span class="lab">Est. close date</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Est. close date moves</span><span class="mut">0</span></div>
+<div class="row"><span class="lab">Actual close date</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Est. go live</span><span class="mut">--</span></div>
+<div class="row"><span class="lab">Actual go live</span><span class="mut">--</span></div>
+<div class="row new"><span class="lab">Pricing method</span><div><div role="group" aria-label="Pricing method" style="display:inline-flex;border:1px solid #4a4d53;border-radius:4px;overflow:hidden"><button style="background:transparent;color:#c9ccd2;border:0;padding:6px 14px;font:inherit;font-size:13px" aria-pressed="false">Term pricing</button><button style="background:#6fcf97;color:#0f1a12;border:0;padding:6px 14px;font:inherit;font-size:13px;font-weight:600" aria-pressed="true">Custom</button></div><div class="hint">Decides the pricing tab and how the term is set.</div></div></div>
+<div class="row new"><label class="lab" for="m-dur">Contract duration</label><div><div style="display:flex;gap:8px;align-items:center"><input id="m-dur" class="num" value="36"><span class="mut">months</span></div><div class="hint">Any number of months on a Custom-priced deal.</div></div></div>
+</section>
+</div>
+</main>
+</div>
+</div></section>
+<section class="board"><h2>3 · States: Country picklist open, Region filled, custom values</h2><div id="b3">
+<div style="width:1240px;height:900px;box-sizing:border-box;background:#17181b;color:#e6e7ea;font-family:'IBM Plex Sans',sans-serif;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-content:start">
+
+<section class="card">
+<div class="ttl">A · Country: type to filter</div>
+<div class="row"><label class="lab" for="st-country">Country</label><div><input id="st-country" class="box" role="combobox" aria-expanded="true" aria-controls="st-list" value="Si" style="font:inherit;font-size:14px">
+<div id="st-list" class="menu" role="listbox" aria-label="Countries matching Si">
+<div class="opt on" role="option" aria-selected="true"><b>Si</b>erra Leone</div>
+<div class="opt" role="option"><b>Si</b>ngapore</div>
+<div class="opt" role="option"><b>Si</b>nt Maarten</div>
+<div class="opt dim">Also matching: Rus<b>si</b>a, Tuni<b>si</b>a…</div>
+</div></div></div>
+<div class="cap">Typing filters the list: names starting with the letters first, then names containing them. Arrow keys move, Enter picks, Escape puts back what was there. Only a country from the list can be saved; admins add missing ones in Settings.</div>
+</section>
+
+<section class="card">
+<div class="ttl">B · Region follows Country, still editable</div>
+<div class="row"><span class="lab">Country</span><span class="box">Singapore ▾</span></div>
+<div class="row"><span class="lab">Region</span><div><span class="box">APAC ▾</span><div class="hint">Filled from Country. You can change it.</div></div></div>
+<div class="row"><span class="lab">Country changed</span><div><span class="box">Iceland ▾</span><div class="hint">Region updated to Europe &amp; UK.</div></div></div>
+<div class="cap">Choosing or changing a Country always sets Region to that country's region. Region can still be changed by hand afterwards, and stays as set until the Country changes again.</div>
+</section>
+
+<section class="card">
+<div class="ttl">C · A stored country not in the list</div>
+<div class="row"><span class="lab">Country</span><div><span class="box">custom: Singaore ▾</span><div class="hint amb">Not in the country list. Choose one to replace it.</div></div></div>
+<div class="row"><span class="lab">Region</span><div><span class="box">APAC ▾</span><div class="hint">Kept as stored.</div></div></div>
+<div class="cap">Nothing changes the stored value until someone chooses a country from the list.</div>
+</section>
+
+<section class="card">
+<div class="ttl">D · Term-priced deal, duration not an offered term</div>
+<div class="row"><span class="lab">Contract duration</span><div><span class="box">custom: 30 months ▾</span>
+<div class="menu" role="listbox" aria-label="Terms">
+<div class="opt" role="option">1 year (12 months)</div>
+<div class="opt" role="option">2 years (24 months)</div>
+<div class="opt" role="option">3 years (36 months)</div>
+<div class="opt dim">… to 10 years (120 months)</div>
+</div>
+<div class="hint amb">Term quotes price only the offered terms. Choose one.</div></div></div>
+<div class="cap">The list follows the Term Pricing TERMS setting. The Term quote tab shows the same choice.</div>
+</section>
+
+</div>
+</div></section>
+</body></html>
