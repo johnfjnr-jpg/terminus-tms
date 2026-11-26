@@ -1382,6 +1382,9 @@ was the default or an override**. A live draft may pick up a new default; a
 saved version never does.
 
 **Recovery period is validated as less than or equal to contract duration.**
+*(Narrowed 2026-11-26, TIDY_1 D3: on Commercials-priced deals only. See "TIDY_1:
+two Commercials rules stop at the Commercials method" at the end of this file.
+The rule above is unchanged for those deals.)*
 
 ### A structure round-trip re-applies the default, and that is the ruling
 
@@ -13401,6 +13404,10 @@ not the flag would turn the absence back into a silent zero.
 
 ## 3. A cross-field refusal fires only when the save CHANGES a field it governs
 
+*(Narrowed again 2026-11-26, TIDY_1 D3: R-CF2 applies to Commercials-priced deals
+only. See "TIDY_1: two Commercials rules stop at the Commercials method" at the
+end of this file. The reasoning below is unchanged and still governs those deals.)*
+
 **R-CF2, narrowed by John at Phase 1.** A factoring term must end inside the
 contract (at most contract months minus 1, so every repayment falls inside).
 The refusal fires only when a save CHANGES the duration, the factoring term or
@@ -14311,3 +14318,31 @@ whole-table statements a run to about 20, and every page still reads the whole
 table. A future red on this test is investigated as a stall (the
 `fixtures.mjs:490` class), never retried. *(2026-11-24: since the index, no
 page reads the whole table. D6 is unchanged.)*
+
+# TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
+
+**Ruled by John 2026-11-26, TIDY_1 D3. A rule change, recorded at the moment it was decided; the build applies it.**
+
+> The recovery rule and R-CF2's factoring-term rule apply to Commercials-priced deals only. Term-priced deals use the term screen's own factoring rules.
+
+## What changes
+
+These are the two rules, and both are left standing above with their reasoning:
+- **The recovery rule:** recovery period at most the contract duration (`validateRecoveryAgainstDuration`, `src/lib/system-defaults.js`).
+- **R-CF2:** the factoring term ends inside the contract (`validateFactoringTermAgainstDuration`).
+
+Both stop applying when the record's method is `term_quote`, through the one reader `pricingMethodOf`.
+
+A term-priced deal's factoring is governed by the term engine's own rules (`docs/pricing-spec.md`, the term screen's factoring), which read the quote, not the Commercials keys.
+
+## Why, and what it rests on (Verification 29)
+
+**The premise that changed is CT1 of the same round.** Contract Duration becomes ONE stored field, `payload.duration`, written by the Term quote ladder as well as by Reference and Commercials. From then on, a ladder choice on a term-priced deal is a duration change, so both rules would run on it.
+
+**Each would then refuse a term choice for a reason the person cannot see.** The Commercials panel, with its `recoveryMonths` and `factoring` keys, is hidden on a term-priced deal (`data-pricing-inactive`). A refusal naming a facility on a hidden tab is Verification 52's false warning arriving as a refusal.
+
+**The decision rests on one thing:** that a term-priced deal is priced only by the term engine, so its Commercials keys price nothing while that method is in use. If a future ruling lets one deal carry both methods at once, the premise fails and this is re-taken, not re-weighed.
+
+**What it does not change.**
+- A Commercials-priced deal is held to both rules exactly as before, including R-CF2's "only when a save changes a field it governs".
+- Switching a deal back to Commercials does not re-validate: the rules fire on a save that changes a governed field, as they always have.

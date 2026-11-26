@@ -39,3 +39,54 @@ P4  R1: the record, its children, and the exact soft-delete proposed.
 P5  GP, VA, DF, ST: the change for each, one line.
 P6  Conflicts with anything above, with a recommendation.
 STOP with the report. Mockups for CT, CR and HD follow from me after Phase 0.
+
+### Phase 0 done (2026-11-26)
+
+Phase 0 is committed as f754703: `TIDY_1_PHASE_0_REPORT.md` and `TIDY_1_P0_DRAFTS.md`. It stopped for rulings.
+
+## Rulings on Phase 0 (John, 2026-11-26), appended verbatim
+
+TIDY_1: rulings on Phase 0 (John, 2026-11-26).
+
+JOHN'S DECISIONS
+D1  R1 APPROVED: run scripts/tidy-1/r1-soft-delete.mjs with R1_APPROVED=1, its re-derivation checks as written. Report the before/after deleted_at.
+D2  The term-priced deal with duration 36 and termQuote 60 keeps 60: set duration to 60 as one explicit, recorded revision (the only data change CT1 needs). Name it in the close-out.
+D3  The recovery rule and R-CF2's factoring-term rule apply to Commercials-priced deals only. Term-priced deals use the term screen's own factoring rules. Record as a rule change in DESIGN_PRINCIPLES.
+D4  Country becomes a picklist driven by country_regions (CR2). A stored free-text value not in the table shows as "custom: <text>" until someone chooses; nothing rewrites it automatically (as CT5).
+
+RULINGS ON P6
+CT1 payload.duration is the one field. termQuote stops storing termMonths; the tab builds the engine input from duration. Versions keep termMonths in their frozen inputs. The fee mode's term (dealAdjustment.termMonths) follows duration too.
+CT4 Accepted: no new mechanism. The clean tab re-seeds after the other saves; a dirty tab keeps the strip and the leave guard. Measure "shows on the other" from the click.
+CT5 Accepted: the hard-coded 36 in the term form goes.
+CR1 Applies to the Terminus Details pair; the mapping also fills commRegion from commCountry. Both Country fields use the picklist (D4).
+CR3 Accepted: a check constraint on region plus a test asserting it equals REGION_OPTIONS.
+AT1, AT2 Accepted as recommended.
+RC1 Accepted: apply migration B immediately before the merge, the route in the same merge, the rollback rehearsed first (begin ... rollback in the SQL Editor), and only in a window when nobody uses the app.
+F1  Accepted: F covers the 45.3 margin literal too, from the engine.
+VA  Closed: already done 2026-11-15 (my queue was stale).
+GP, DF, ST  Accepted as P5 describes.
+Queued: the approval-page duration fallback (approval-page.js:1200); unchecked reads not removed by AT/RC.
+NEW, read-only: the residue census of records handed over before 2026-09-09 (R1's owner: 4 accounts, 8 contacts, 5 test beds).
+
+### What these rulings launch now, and what waits
+
+They launch now: D1, D2, D3's record in `DESIGN_PRINCIPLES.md`, and the new read-only residue census.
+
+The build waits for John's word on the phase order:
+- CT, CR and HD wait for their mockups as well.
+- F, GP, DF, ST, AT and RC need no mockup.
+
+### Done on the rulings (2026-11-26)
+
+- **D1 is done.** R1's `deleted_at` went from null to 2026-11-26T03:45:19.191Z, confirmed on re-query. Live opportunities went from 21 to 20, and R1's 5 revisions are kept.
+- **D2 is NOT done.** The deal is live and owned by the business's own account, not the probe session's. It was created today, and its latest revision (16) landed at 03:37 UTC, eight minutes before D1. The PATCH route refuses a non-owner, so the only path open is an admin write authored by an account that is not the owner's, into a record that may be open. Held for John: see the report.
+- **D3 is recorded** in `DESIGN_PRINCIPLES.md`. The rule's new section is at the end of the file, and both old sites are annotated with their reasoning left standing. The code change is part of the build.
+- **The residue census** is `scripts/tidy-1/handover-census.mjs`. It found 4 live handover fixtures from before the ledger: tagged opportunities written by the probe session. They are NOT deleted.
+
+### A correction to the Phase 0 report
+
+Phase 0 said R1's owner is "a second staff-domain account" and read R1 as Round 5's ownership-fixture shape. **The owner is the business's own account:** it is the owner of the D2 deal, which a person created and edited today.
+
+So the "4 accounts, 8 contacts, 5 test beds" are that person's own records, not residue. The census reads them as created by the owner themself. Today the counts are 5 accounts, 10 contacts and 9 test beds.
+
+The fixture shape was a fixture handed TO the business's account, which is why teardown, scoped to the probe account's records, could not reach it.
