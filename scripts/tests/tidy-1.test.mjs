@@ -289,7 +289,7 @@ test('ST: every K section of the term quote click probe is timed, and the timing
   assert.match(p, /printSections\(\)/)
 })
 
-test('DF: the decision probe asserts the per-track rule, not a banner-wide disable', RED, () => {
+test('DF: the decision probe asserts the per-track rule, not a banner-wide disable', () => {
   const p = js('scripts/probe-decision-feedback.mjs')
   assert.ok(p.length > 1000, 'the probe exists')
   assert.equal(p.includes('allDisabled'), false, 'the banner-wide rule the product replaced')

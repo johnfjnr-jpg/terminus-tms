@@ -90,25 +90,49 @@ for (const s of surfaces) {
     (host) => document.querySelectorAll(`#${host} [data-decision-track]`).length > 0,
     { timeout: 25000 }, s.host)
 
-  // ── THE PENDING STATE AND THE DOUBLE-CLICK GUARD ──────────────────────
-  // Measured SYNCHRONOUSLY: the guard runs before the handler's first await,
-  // so a wait here would measure the state after the round trip instead.
+  // ── THE PENDING STATE AND THE PER-TRACK GUARD (TIDY_1 DF) ─────────────
+  //
+  // REPOINTED to the rule the product deliberately has (TERM_QUOTES 0-1,
+  // measured 2026-11-19). 965e6e4 replaced the banner-wide disable, which had
+  // swallowed two of three quick approvals on DIFFERENT tracks, with a guard
+  // per request and TRACK (`decisionsInFlight`, app.js decideRequest). So the
+  // clicked control stays live, and a second click on it reaches the guard
+  // and is TOLD; its opposite decision on the same track is disabled; the
+  // other track stays live. One POST, one approvals row.
+  //
+  // Measured SYNCHRONOUSLY, both clicks in one tick: the guard runs before the
+  // handler's first await, so a wait between them would let the first decide
+  // finish and the second would be an ordinary decide, not a double click.
+  posts.length = 0
   const onClick = await page.evaluate((host) => {
-    const btns = [...document.querySelectorAll(`#${host} button`)]
-    const approve = btns.find((b) => (b.getAttribute('onclick') ?? '').includes("'approved'"))
+    const btns = [...document.querySelectorAll(`#${host} [data-decision-track]`)]
+    const of = (track, d) => btns.find((b) => b.getAttribute('data-decision-track') === track && (b.getAttribute('onclick') ?? '').includes(`'${d}'`))
+    const approve = of('Commercial', 'approved')
+    if (!approve) return { missing: true, tracks: btns.map((b) => b.getAttribute('data-decision-track')) }
     approve.click()
-    return {
-      clickedDisabled: approve.disabled,
+    const first = {
       clickedText: approve.textContent.trim(),
-      allDisabled: btns.every((b) => b.disabled),
-      buttonCount: btns.length,
+      clickedDisabled: approve.disabled,
+      oppositeDisabled: of('Commercial', 'rejected')?.disabled ?? null,
+      otherTrack: btns.filter((b) => b.getAttribute('data-decision-track') === 'Legal').map((b) => b.disabled),
     }
+    approve.click()
+    return { ...first, buttonCount: btns.length }
   }, s.host)
+  if (onClick.missing) throw new Error(`${what}: no Commercial approve control (tracks: ${onClick.tracks.join(', ')})`)
   record(`${what}: the clicked control says what it is doing`,
     onClick.clickedText === 'Approving...', `"${onClick.clickedText}"`)
-  record(`${what}: the double-click window is guarded`,
-    onClick.clickedDisabled && onClick.allDisabled,
-    `${onClick.buttonCount} control(s), all disabled=${onClick.allDisabled}`)
+  // Every feedback slot, not only those inside the host: the slot sits beside
+  // the banner's host on one surface (TERM_QUOTES 0-1's first diagnostic read it
+  // as empty for exactly that reason).
+  const told = await page.waitForFunction(() => [...document.querySelectorAll('[data-decision-feedback], #opp-decision-feedback')]
+    .map((e) => e.innerText).find((t) => /The Commercial decision is still being recorded/.test(t ?? '')) ?? false,
+  { timeout: 5000, polling: 50 }).then((h) => h.jsonValue()).catch(() => null)
+  record(`${what}: the second click is told, by the in-flight guard`, !!told, told ? `"${told.trim().slice(0, 70)}"` : 'no message')
+  record(`${what}: the opposite decision on that track is disabled`, onClick.oppositeDisabled === true, `rejected disabled=${onClick.oppositeDisabled}`)
+  record(`${what}: the other track stays live`, onClick.otherTrack.length === 2 && onClick.otherTrack.every((d) => d === false),
+    `Legal disabled=${JSON.stringify(onClick.otherTrack)}`)
+  record(`${what}: and the clicked control itself stays live, so the second click reaches the guard`, onClick.clickedDisabled === false)
 
   // ── THE SUCCESS PATH STILL RECORDS ────────────────────────────────────
   let row = null
@@ -122,6 +146,12 @@ for (const s of surfaces) {
   record(`${what}: the approval is recorded`,
     !!row && row.approver_id === session.user.id,
     row ? `${row.track} by the signed-in user` : 'NO ROW')
+  // The two clicks made ONE decide: one POST answered, one row. Read after the
+  // row exists, so "one" is not a count taken before the first answer arrived.
+  const { count: rows, error: cErr } = await db.from('approvals').select('id', { count: 'exact', head: true }).eq('request_id', s.reqId)
+  if (cErr) throw cErr
+  record(`${what}: two clicks, one POST`, posts.length === 1, `POST: ${posts.join(' | ') || 'none'}`)
+  record(`${what}: two clicks, one approvals row`, rows === 1, `${rows} row(s)`)
 
   // ── A REFUSAL IS VISIBLE, ON THIS BANNER ──────────────────────────────
   //
