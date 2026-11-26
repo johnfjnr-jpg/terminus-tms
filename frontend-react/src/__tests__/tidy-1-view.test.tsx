@@ -241,6 +241,48 @@ describe('CR2: choosing a Country sets its Region; Region stays editable', () =>
   })
 })
 
+// ── FOUND BY THE PROBE (S1, S4), and this round's to fix: CT1 made the Term
+// quote tab a SECOND WRITER of `duration`. The draft store kept a SAVED draft
+// after its save, so when another writer later moved the value, the old draft
+// came back as "1 change" and the next Save would have written it back.
+describe('a saved draft does not come back when another writer moves the value', () => {
+  test('save 36, another writer moves it to 60: the row reads 60 and nothing is dirty', async () => {
+    const props = (duration: string) => ({
+      source: source({ duration }), links: [], closeMoves: 0, oppId: 'opp1', onSave: () => {}, onChanged: () => {},
+      pricing: { method: 'commercials' as const, terms: TERMS, countries: COUNTRIES, busy: false, error: null, disabled: false, onChoose: () => {} },
+    })
+    document.body.innerHTML = '<div id="host"></div><div id="opp-band-root"></div>'
+    host = document.getElementById('host')!
+    root = createRoot(host)
+    const render = async (d: string) => { await act(async () => { root.render(<ShellProvider services={shellServices()}><ReferencePanel {...props(d)} /></ShellProvider>) }) }
+    await render('60')
+    await open('duration')
+    await typeIn(must('[data-testid="input-duration"]') as HTMLInputElement, '36')
+    expect(dirty('duration')).toBe(true)
+    await render('36')
+    expect(dirty('duration'), 'saved: the record now holds the draft').toBe(false)
+    await render('60')
+    expect(display('duration').textContent).toContain('60')
+    expect(dirty('duration'), 'the saved draft came back as a change').toBe(false)
+  })
+  test('a REAL unsaved edit is kept when another writer moves the value (it is the person\'s)', async () => {
+    const props = (duration: string) => ({
+      source: source({ duration }), links: [], closeMoves: 0, oppId: 'opp1', onSave: () => {}, onChanged: () => {},
+      pricing: { method: 'commercials' as const, terms: TERMS, countries: COUNTRIES, busy: false, error: null, disabled: false, onChoose: () => {} },
+    })
+    document.body.innerHTML = '<div id="host"></div><div id="opp-band-root"></div>'
+    host = document.getElementById('host')!
+    root = createRoot(host)
+    const render = async (d: string) => { await act(async () => { root.render(<ShellProvider services={shellServices()}><ReferencePanel {...props(d)} /></ShellProvider>) }) }
+    await render('60')
+    await open('duration')
+    await typeIn(must('[data-testid="input-duration"]') as HTMLInputElement, '48')
+    await render('72')
+    expect(dirty('duration')).toBe(true)
+    expect((must('[data-testid="input-duration"]') as HTMLInputElement).value).toBe('48')
+  })
+})
+
 describe('PM3: a switch over unsaved edits on the tab being hidden', () => {
   const shell = (dirtyNames: string[]) => {
     const calls: string[] = []

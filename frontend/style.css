@@ -6774,15 +6774,20 @@ textarea::placeholder { color: var(--muted); }
    THE THRESHOLD IS A PROPERTY OF THE CONTAINER, not of the window: the wrap
    is the query container, so a side panel or a pane cap moves it correctly.
    Its value is the width at which all eight labels and values sit on one line
-   each, measured on the live strip by scripts/tidy-1/probe-view.mjs's sweep,
-   and recorded there. */
+   each, MEASURED on the live strip by scripts/tidy-1/probe-view.mjs's sweep:
+   the widest single-line need is the "Total contract value" label, and eight
+   of it plus the seven 1px gaps and the border is 1577px. At 1920 the strip's
+   container is 1556px, so eight do NOT fit there and it reads four by two, as
+   the ruling says it should when they do not. A first placeholder of 1200px
+   was a count, not a measurement: it put eight in one row from 1600 and
+   wrapped the first label. */
 .opp-headline-wrap { container-type: inline-size; container-name: ohl; }
 .opp-headline {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 20px 0 4px;
 }
-@container ohl (min-width: 1200px) {
+@container ohl (min-width: 1577px) {
   .opp-headline { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 .ohl-figure {
