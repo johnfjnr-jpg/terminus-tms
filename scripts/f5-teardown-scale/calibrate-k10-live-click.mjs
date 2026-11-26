@@ -52,11 +52,12 @@ const inject = (src, anchor, replacement) => {
   return out
 }
 const ANCHOR = "  const clickedComm = await clickWhenLive("
-const COMM = '#opp-tab-term [data-testid="pm-commercials"]'
+// TIDY_1 PM1: the K10 click is the Reference tab's switch now.
+const COMM = '#ref-root [data-testid="pm-commercials"]'
 const undo = "  await page.evaluate(() => document.getElementById('k3-cover')?.remove())\n"
 const COVER = "  await page.evaluate(() => { const d = document.createElement('div'); d.id = 'k3-cover'; Object.assign(d.style, { position: 'fixed', inset: '0', zIndex: '99999', background: 'transparent' }); document.body.appendChild(d) })\n"
 const DISABLE = `  await page.$eval('${COMM}', (e) => { e.disabled = true })\n`
-const NAMED = /FAIL {2}K10 pm-commercials: #opp-tab-term \[data-testid="pm-commercials"\] present, enabled and on top within 10000ms {2}\[(.*)\]/
+const NAMED = /FAIL {2}K10 pm-commercials: #ref-root \[data-testid="pm-commercials"\] present, enabled and on top within 10000ms {2}\[(.*)\]/
 const RUNS = [
   { id: 'COVER', src: inject(SRC, ANCHOR, COVER + ANCHOR).replace(/(const clickedComm = await clickWhenLive\([^\n]*\n)/, `$1${undo}`),
     want: (t) => { const m = t.match(NAMED); return !!m && /"hit":"div#k3-cover"/.test(m[1]) && /"onTop":false/.test(m[1]) },

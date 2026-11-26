@@ -67,7 +67,21 @@ export interface FieldDescriptor {
    * text. Round 3's dates and currency add members here without touching the
    * row.
    */
-  editor?: 'text' | 'select' | 'date' | 'textarea' | 'checkbox'
+  editor?: 'text' | 'select' | 'date' | 'textarea' | 'checkbox' | 'combobox'
+  /**
+   * TIDY_1 CR1. How a stored value that is NOT among `options` reads, for an
+   * editor that only accepts a listed choice (the Country combobox: "custom:
+   * Singaore"). Display only; nothing rewrites the stored value until somebody
+   * chooses. Absent, A10's rule stands: the stored value is shown as itself.
+   */
+  unlisted?: (stored: string) => string
+  /**
+   * TIDY_1 CR and CT. A line under the row, in both halves, asked with the
+   * row's LIVE value and a reader for the surface's other live values, so a
+   * hint can follow a draft (Region "Filled from Country") rather than the
+   * saved record. `warn` sets the warning tone. Display only.
+   */
+  hint?: (value: string, valueOf: (name: string) => string) => { text: string, warn?: boolean } | null
   /**
    * A3, 2026-09-06. Display-only, appended in the DISPLAY half and never by an
    * editor. `duration` reads `12 months`; the value is `12`. A suffix that

@@ -16,6 +16,84 @@ import {
 import type { ReferenceSource } from './descriptors'
 import { KeyContacts, type KcLink } from './KeyContacts'
 import { useShell } from '../ShellContext'
+import type { FieldRowsController } from '../field-row/types'
+import { COUNTRY_REGION_PAIRS, regionOfCountry } from '../../../src/lib/country-regions.js'
+import { PRICING_METHOD_SHORT_LABELS } from '../../../src/lib/pricing-method.js'
+import type { ReferenceContext } from './descriptors'
+
+type Method = 'term_quote' | 'commercials'
+
+/** TIDY_1: what the host hands the panel for the switch, the duration and the countries. */
+export interface ReferencePricing {
+  method: Method
+  terms: number[] | null
+  countries: { country: string, region: string }[] | null
+  /** The write is in flight. */
+  busy: boolean
+  error: string | null
+  /** Closed Won, or anything else the host knows forbids a switch. */
+  disabled: boolean
+  onChoose: (m: Method) => void
+}
+
+/**
+ * ── PM1: THE ONE PRICING METHOD SWITCH (TIDY_1, John 2026-11-26) ──────────
+ *
+ * In Key Dates, directly above Contract Duration, as artboards 1 and 2 draw
+ * it. NOT a click-to-edit row: it writes at once (through the host), so it is
+ * marked read-only for the row machinery's Enter-moves-on walk, which must not
+ * try to open it. Disabled while its write is in flight, on a Closed Won
+ * record, and behind the ownership door like every other control here.
+ */
+function PricingMethodRow({ pricing, canEdit }: { pricing: ReferencePricing, canEdit: boolean }) {
+  return (
+    <div className="field-row" data-field="pricingMethod" data-readonly="true">
+      <div className="field-row-label" id="pm-label">Pricing Method</div>
+      <div className="pm-row-value">
+        <div role="group" aria-labelledby="pm-label" className="pm-switch">
+          {(['term_quote', 'commercials'] as const).map((m) => (
+            <button key={m} type="button" data-testid={`pm-${m}`} aria-pressed={pricing.method === m}
+              disabled={pricing.disabled || pricing.busy || !canEdit}
+              onClick={() => { if (m !== pricing.method) pricing.onChoose(m) }}>{PRICING_METHOD_SHORT_LABELS[m]}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field-row-hint">Decides the pricing tab and how the term is set.</div>
+      {pricing.error ? <div className="field-row-hint is-warn" role="alert" data-testid="pm-error">{pricing.error}</div> : null}
+    </div>
+  )
+}
+
+/**
+ * ── CR2: CHOOSING A COUNTRY SETS ITS REGION ────────────────────────────
+ *
+ * The rows for `country` and `commCountry` are handed this controller: the
+ * same store, with two writes taught one more thing. A chosen country sets its
+ * Region's draft in the same handler, so there is one moment they change and
+ * it is the person's. Region stays an ordinary row, editable, and keeps its
+ * value until the Country changes again. A revert of the Country (Escape)
+ * reverts a Region it filled, and leaves one the person set by hand.
+ */
+function withRegionFill(rows: FieldRowsController, countries: ReferencePricing['countries'],
+  filled: { current: Record<string, string> }): FieldRowsController {
+  return {
+    ...rows,
+    setDraft(name: string, value: string) {
+      rows.setDraft(name, value)
+      const regionKey = (COUNTRY_REGION_PAIRS as Record<string, string>)[name]
+      const region = regionKey && countries ? regionOfCountry(countries, value) : null
+      if (regionKey && region) { rows.setDraft(regionKey, region); filled.current[regionKey] = region }
+    },
+    discard(name: string) {
+      rows.discard(name)
+      const regionKey = (COUNTRY_REGION_PAIRS as Record<string, string>)[name]
+      if (regionKey && filled.current[regionKey] !== undefined && rows.valueOf(regionKey) === filled.current[regionKey]) {
+        rows.discard(regionKey)
+        delete filled.current[regionKey]
+      }
+    },
+  }
+}
 
 /**
  * A7: the same-as-account flag is a DIRECT INPUT, not a row.
@@ -100,7 +178,7 @@ function Card({ title, testId, children }: {
   )
 }
 
-export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onChanged, notes, followUp }: {
+export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onChanged, notes, followUp, pricing }: {
   source: ReferenceSource
   links: KcLink[]
   closeMoves: unknown
@@ -110,6 +188,8 @@ export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onCha
   /** The band's two host-owned cards. Built by the host, composed here. */
   notes?: ReactNode
   followUp?: ReactNode
+  /** TIDY_1 PM1, CT and CR. Absent, the panel renders as it did before the round. */
+  pricing?: ReferencePricing
 }) {
   const shell = useShell()
   const [now] = useState(() => new Date())
@@ -124,10 +204,17 @@ export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onCha
   // Only `source`, the branch and the flag's ORIGINAL change the shape. The
   // flag's DRAFT must not be in here: it changes on every tick of the toggle
   // and would rebuild all 21 descriptors with it.
+  // TIDY_1: the context the duration and the two countries are built from.
+  // Its parts, not the object, are the memo's keys, so a host re-render that
+  // hands an equal context does not rebuild every descriptor mid-keystroke.
+  const ctxMethod = pricing?.method ?? 'commercials'
+  const ctxTerms = pricing?.terms ?? null
+  const ctxCountries = pricing?.countries ?? null
   const fields = useMemo(() => [
-    ...referenceFields(source, flagOn, now),
+    ...referenceFields(source, flagOn, now,
+      { method: ctxMethod, terms: ctxTerms, countries: ctxCountries } as ReferenceContext),
     { name: SAME_AS_ACCOUNT, label: 'Same as account', value: flagOrig, editor: 'checkbox' as const },
-  ], [source, flagOn, now, flagOrig])
+  ], [source, flagOn, now, flagOrig, ctxMethod, ctxTerms, ctxCountries])
 
   const rows = useFieldRows(fields)
 
@@ -155,7 +242,10 @@ export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onCha
 
   const readOnly = referenceReadOnly(source, closeMoves)
   const byName = (n: string) => rows.fields.find((f) => f.name === n)!
-  const row = (n: string) => <FieldRow key={n} field={byName(n)} rows={rows} />
+  const filled = useRef<Record<string, string>>({})
+  const countryRows = withRegionFill(rows, ctxCountries, filled)
+  const row = (n: string) => <FieldRow key={n} field={byName(n)}
+    rows={n in COUNTRY_REGION_PAIRS ? countryRows : rows} />
   const ro = (label: string) => {
     const f = readOnly.find((r) => r.label === label)!
     return <FieldRow key={f.name} field={f} rows={rows} />
@@ -176,7 +266,8 @@ export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onCha
             card containing exactly one row, which is a frame around a single
             field and a heading that repeats the field's own label. */}
         {row('oppType')}
-        {['lead', 'commercial', 'technical', 'legal', 'region', 'country'].map(row)}
+        {/* TIDY_1 CR: Country before Region, as the mockup draws both cards. */}
+        {['lead', 'commercial', 'technical', 'legal', 'country', 'region'].map(row)}
         {ro('Stage')}
       </Card>
 
@@ -205,7 +296,10 @@ export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onCha
         {ro('Date Created')}
         {row('estClose')}
         {ro('Est. Close Date Moves')}
-        {['actualClose', 'estGoLive', 'actualGoLive', 'duration'].map(row)}
+        {['actualClose', 'estGoLive', 'actualGoLive'].map(row)}
+        {/* PM1: the switch, directly above Contract Duration. */}
+        {pricing ? <PricingMethodRow pricing={pricing} canEdit={canEdit} /> : null}
+        {row('duration')}
       </Card>
       </div>
 

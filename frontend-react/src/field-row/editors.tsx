@@ -1,5 +1,7 @@
+import { useEffect, useId, useState } from 'react'
 import type { RefObject } from 'react'
 import type { FieldDescriptor, LookupOption } from './types'
+import { typeAheadOrder, startsWithQuery } from '../../../src/lib/type-ahead.js'
 
 // ── THE EDITOR SLOT ──────────────────────────────────────────────────────
 //
@@ -85,6 +87,10 @@ const EDITOR_KEYS: Record<string, { enter: boolean; arrows: boolean }> = {
   select: { enter: true, arrows: false },
   date: { enter: true, arrows: false },
   checkbox: { enter: true, arrows: true },
+  // TIDY_1 CR1: the combobox keeps Enter (pick) and the arrows (move in the
+  // list) for itself, and handles its own keys; listed here so the table
+  // answers for every kind.
+  combobox: { enter: false, arrows: false },
 }
 
 function kindOf(field: FieldDescriptor): string {
@@ -194,8 +200,17 @@ export function displayValueFor(field: FieldDescriptor): string {
   // are different states, and only the first is what A10 was written about.
   // With no list at all nothing has been established, so the row shows its
   // placeholder - the same thing it shows for any value it cannot render.
-  if (!list.length) return ''
-  return list.find((o) => o.id === value)?.name ?? value
+  // TIDY_1 CR1: a field that declares `unlisted` stores a value a person can
+  // READ (a country's name, not an id), so while its list is unknown it shows
+  // the value itself rather than the placeholder, which would read as "not
+  // recorded" for a value the record holds.
+  if (!list.length) return field.unlisted ? value : ''
+  const hit = list.find((o) => o.id === value)
+  if (hit) return hit.name
+  // TIDY_1 CR1: a field that accepts only a listed choice says so of a stored
+  // value the list does not hold ("custom: Singaore"), still without rewriting
+  // it. A10's fallback to the value itself is unchanged for every other field.
+  return field.unlisted ? field.unlisted(value) : value
 }
 
 /**
@@ -312,6 +327,84 @@ export function CheckboxEditor({ field, value, onChange, onRequestClose, onReque
   )
 }
 
+// ── THE COMBOBOX EDITOR. TIDY_1 CR1 (John 2026-11-26) ───────────────────
+//
+// Type to filter over `options`: names starting with the typed letters
+// first, then names containing them (typeAheadOrder, the one rule). Arrow keys
+// move, Enter picks the highlighted choice and moves on (R-K's commit and
+// move), Escape puts back what was there (the row's revert, A3/R3).
+//
+// ONLY A LISTED CHOICE IS EVER REPORTED. What is typed is the editor's own
+// query and never reaches `onChange`, so text nothing matches cannot become a
+// draft and cannot be saved; leaving the row drops the query. The server
+// refuses an unlisted country as well (PATCH /opportunities/:id), so this is
+// the screen's half of one rule, not the whole of it.
+export function ComboboxEditor({ field, value, onChange, onRequestClose, onRequestMove, focusRef, testId }: FieldEditorProps) {
+  const list = normaliseOptions(field.options)
+  const nameOf = (id: string) => list.find((o) => o.id === id)?.name ?? ''
+  const [query, setQuery] = useState(() => nameOf(value))
+  const [expanded, setExpanded] = useState(false)
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  // A choice landing (here or by a revert) shows its name and closes the list.
+  useEffect(() => { setQuery(nameOf(value)); setExpanded(false) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const matches = expanded ? typeAheadOrder(list, query, (o: LookupOption) => o.name) as LookupOption[] : []
+  const pick = (o: LookupOption) => { setQuery(o.name); setExpanded(false); onChange(o.id) }
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') { e.preventDefault(); setExpanded(false); onRequestClose(); return }
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (!expanded) { setExpanded(true); setActive(0); return }
+      setActive((i) => Math.min(i + 1, Math.max(matches.length - 1, 0)))
+      return
+    }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); return }
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      const o = matches[active]
+      if (o) { pick(o); onRequestMove(1) }
+    }
+  }
+  const mark = (name: string) => {
+    const q = query.trim()
+    const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1
+    if (at < 0) return name
+    return <>{name.slice(0, at)}<b>{name.slice(at, at + q.length)}</b>{name.slice(at + q.length)}</>
+  }
+  const open = expanded && matches.length > 0
+  return (
+    <div className="combo">
+      <input
+        ref={focusRef as RefObject<HTMLInputElement | null>}
+        data-testid={testId}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setExpanded(true); setActive(0) }}
+        onKeyDown={onKeyDown}
+      />
+      {open ? (
+        <ul id={listId} role="listbox" className="combo-list" aria-label={`${field.label} choices`}>
+          {matches.map((o, i) => (
+            <li key={o.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+              className={startsWithQuery(o.name, query) ? 'combo-starts' : 'combo-contains'}
+              // mousedown, not click: the input keeps focus, so the row's
+              // leave-the-row close does not fire before the pick lands.
+              onMouseDown={(e) => { e.preventDefault(); pick(o) }}>{mark(o.name)}</li>
+          ))}
+        </ul>
+      ) : expanded && query.trim() ? (
+        <div className="combo-list" role="status"><div className="combo-empty">Nothing in the list matches.</div></div>
+      ) : null}
+    </div>
+  )
+}
+
 // The descriptor selects the editor. `options` present means a select unless
 // the descriptor says otherwise, so a caller declares data rather than wiring.
 const BY_KIND: Record<string, FieldEditor> = {
@@ -320,6 +413,7 @@ const BY_KIND: Record<string, FieldEditor> = {
   date: DateEditor,
   textarea: TextareaEditor,
   checkbox: CheckboxEditor,
+  combobox: ComboboxEditor,
 }
 
 export function editorFor(field: FieldDescriptor): FieldEditor {
@@ -367,6 +461,10 @@ const TAKES_SEED: Record<string, boolean> = {
   select: false,    // the browser's own type-ahead takes it once focused
   date: false,      // a date input cannot hold an arbitrary first character
   checkbox: false,  // it has no text to hold
+  // TIDY_1 CR1: its typed text is a QUERY, never a value, so a seed character
+  // would have to become a query the row cannot hand it; the row opens and
+  // focuses the input, and typing continues there.
+  combobox: false,
 }
 
 export function editorTakesSeed(field: FieldDescriptor): boolean {

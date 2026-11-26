@@ -65,7 +65,8 @@ describe('E: the editor kinds the census measured', () => {
   }
   test('E1 8 text, 7 select, 4 date, 1 textarea, and duration is numeric text', () => {
     const k = kinds(referenceFields(src(), false, NOW))
-    expect(k).toEqual({ text: 9, select: 7, date: 4, textarea: 1 })
+    // TIDY_1 CR1: the two Country rows are comboboxes, so text 9 becomes 7.
+    expect(k).toEqual({ text: 7, select: 7, date: 4, textarea: 1, combobox: 2 })
     // The census reported "8 text + 1 numeric-text": duration is a text editor
     // that declares inputMode, which is exactly the Round 1 keying.
     const dur = referenceFields(src(), false, NOW).find((f) => f.name === 'duration')!

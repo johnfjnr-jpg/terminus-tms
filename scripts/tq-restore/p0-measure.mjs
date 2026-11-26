@@ -12,6 +12,13 @@
 // one term_quote version seeded onto C by the service role (P5), and the
 // Closed Won stage on both (the account cannot reach it). Settings are READ,
 // never written. Teardown by tag, both tags.
+//
+// SUPERSEDED IN PART BY TIDY_1 PM1 AND PM2 (John 2026-11-26), and KEPT as the
+// record of what TQ_RESTORE Phase 0 measured. Its P4 readings click the method
+// bar on the pricing tabs (pm-term_quote, pm-commercials) and read the "Not in
+// use" line; both are gone. The switch is on the Reference tab and an inactive
+// pricing tab is not shown. Not a gate stage; rerunning it now reads those
+// controls as absent, which is the supersession and not a regression.
 import { loadPuppeteer } from '../lib/puppeteer.mjs'
 import { api } from '../api-client.mjs'
 import { freshOpportunity, tearDown, admin } from '../fixtures.mjs'

@@ -18,7 +18,7 @@ import type { TermQuoteForm } from '../term-pricing/form'
 import { issueView, reasonPrompt, versionWhen, versionLabel } from '../versions/model'
 import type { DealVersion } from '../versions/model'
 import type { VersionSeam } from '../versions/VersionCardHost'
-import { pricingMethodOf, PRICING_METHOD_LABELS } from '../../../src/lib/pricing-method.js'
+import { pricingMethodOf } from '../../../src/lib/pricing-method.js'
 import { CLOSED_WON_PRICING_REFUSAL, WON_STAGE } from '../../../src/lib/pricing-keys.js'
 import { buildParams } from '../../../src/lib/term-pricing-settings.js'
 import { priceTermVersion, settingsChanged, whatMoved, whatMovedSentence, centsMoney, termQuoteValue, TERM_PRODUCTS, recordTermQuote, termQuoteWrite } from '../../../src/lib/term-quote.js'
@@ -62,61 +62,19 @@ export interface TermOpp {
 const money = (n: number | null | undefined) => (n === null || n === undefined ? '--'
   : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 
-// ── V2: THE PRICING METHOD SELECTOR, ON BOTH PRICING TABS ────────────────
+// ── V2 IS SUPERSEDED BY TIDY_1 PM1 AND PM2 (John 2026-11-26) ────────────
+//
+// The method bar this tab and the Commercials tab both carried, and the
+// "Not in use" line an inactive tab showed (artboard 3), are gone. The one
+// switch is on the Reference tab, in Key Dates; and a tab whose method is not
+// in use is not shown at all (pricingTabs.ts). This tab reads the method
+// only to know whether it is the tab in use.
 
-export function PricingMethodBar({ method, disabled, busy, onChoose, note }: {
-  method: Method, disabled?: boolean, busy?: boolean, onChoose: (m: Method) => void, note?: string | null
-}) {
-  return (
-    <div className="pm-bar" data-testid="pm-bar">
-      <div className="pm-bar-left">
-        <span className="label" id="pm-label">Pricing method</span>
-        <div className="view-toggle" role="radiogroup" aria-labelledby="pm-label">
-          {(['term_quote', 'commercials'] as const).map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={method === m}
-              className={method === m ? 'active' : ''} data-testid={`pm-${m}`}
-              disabled={disabled || busy} onClick={() => { if (m !== method) onChoose(m) }}>{PRICING_METHOD_LABELS[m]}</button>
-          ))}
-        </div>
-      </div>
-      {note ? <span className="pg-item-note" data-testid="pm-note">{note}</span> : null}
-    </div>
-  )
+/** The record's method and whether it is won: all this tab still asks. */
+export function useRecordMethod(opp: TermOpp) {
+  return { method: pricingMethodOf(opp.payload ?? {}) as Method, won: opp.status === WON_STAGE }
 }
 
-// Artboard 3's line and switching note. The mockup draws the Commercials tab
-// on a term-priced deal; the Term quote tab on a Commercials-priced deal is
-// its mirror, worded the same way (a departure the mockup does not show).
-export function InactiveCard({ inUse }: { inUse: Method }) {
-  const other: Method = inUse === 'term_quote' ? 'commercials' : 'term_quote'
-  const how = other === 'commercials' ? 'bottom-up' : 'as a term quote'
-  const kept = inUse === 'term_quote' ? 'The term quote' : 'The Commercials pricing'
-  return (
-    <section className="pg-card pm-inactive" data-testid="pm-inactive">
-      <p className="pm-inactive-head">{`Not in use. This deal is priced by ${PRICING_METHOD_LABELS[inUse]}.`}</p>
-      <p className="pg-item-note">
-        {`To price it ${how} instead, choose ${PRICING_METHOD_LABELS[other]} above. ${kept} stays saved, so you can switch back. `
-          + 'Whichever method you submit next becomes a new major version, and approval starts again.'}
-      </p>
-    </section>
-  )
-}
-
-/** The bar and, when its method is not in use, the inactive line: what a pricing tab opens with. */
-export function usePricingMethod(opp: TermOpp, patch: Patch, reload: () => void) {
-  const method = pricingMethodOf(opp.payload ?? {}) as Method
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const choose = async (m: Method) => {
-    setBusy(true); setError(null)
-    try {
-      const r = await patch(opp.id, { payload: { pricingMethod: m } })
-      if (!r.ok) { setError((r.data as { error?: string } | undefined)?.error ?? 'The pricing method could not be changed.'); return }
-      reload()
-    } finally { setBusy(false) }
-  }
-  return { method, busy, error, choose, won: opp.status === WON_STAGE }
-}
 
 // ── V3: THE TERM VERSION CARD, ON THE SECOND SEAM ────────────────────────
 
@@ -336,7 +294,7 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
   opp: TermOpp, api: Api, patch: Patch, reload: () => void, navToken: number
 }) {
   const payload = opp.payload ?? {}
-  const pm = usePricingMethod(opp, patch, reload)
+  const pm = useRecordMethod(opp)
   const [form, setForm] = useState<TermQuoteForm>(() => formOfRecord(payload))
   // What the RECORD holds. A record with no termQuote holds nothing, so the
   // screen's opening values are unsaved and Save version writes them first;
@@ -378,7 +336,11 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
   const editedRef = useRef(edited)
   editedRef.current = edited
   // G1: on the shell's one leave guard, asked at the moment of leaving.
-  useEffect(() => shell.registerDirtySource('term_quote', () => editedRef.current), [shell])
+  // TIDY_1 PM3: with its discard, the strip's own "back to saved", so a method
+  // switch that hides this tab really throws its edits away once the person
+  // accepts the dialogue. Read through a ref: the registration outlives renders.
+  const discardRef = useRef<() => void>(() => {})
+  useEffect(() => shell.registerDirtySource('term_quote', () => editedRef.current, () => discardRef.current()), [shell])
   const [stripSaving, setStripSaving] = useState(false)
   const [stripError, setStripError] = useState<string | null>(null)
   const saveChanges = async () => {
@@ -401,6 +363,8 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
     setRestored(null)
     setForm(savedNow ? formFromInput(JSON.parse(savedNow) as never) : formOfRecord(payload))
   }
+  discardRef.current = resetToSaved
+
 
   const [versions, setVersions] = useState<DealVersion[]>([])
   const [todayParams, setTodayParams] = useState<unknown>(null)
@@ -447,7 +411,7 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
       const r = await api('POST', `/api/deal-sheet-versions/${versionId}/restore`)
       if (!r.ok) throw new Error((r.data as { error?: string } | undefined)?.error ?? 'That version could not be restored.')
       const d = r.data as { kind?: string, label?: string, inputs?: Record<string, unknown> }
-      if (d.kind !== 'term_quote') throw new Error(`${d.label ?? 'That version'} is a Commercials version, so it cannot be restored into the term quote.`)
+      if (d.kind !== 'term_quote') throw new Error(`${d.label ?? 'That version'} is a Custom pricing version, so it cannot be restored into the term quote.`)
       seam.populateForm(d.inputs ?? {})
       const row = versions.find((v) => v.id === versionId)
       setRestored({ label: d.label ?? (row ? versionLabel(row) ?? '' : ''), inputs: d.inputs ?? {}, storedParams: row?.rates?.params ?? null })
@@ -458,13 +422,10 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
 
   return (
     <div data-testid="tq-tab">
-      <div className="pm-host">
-        <PricingMethodBar method={pm.method} disabled={pm.won} busy={pm.busy} onChoose={(m) => { void pm.choose(m) }}
-          note={pm.method === 'term_quote' && !pm.won ? 'Default for new deals' : null} />
-        {pm.error ? <p className="msg-error" role="alert" data-testid="pm-error">{pm.error}</p> : null}
-      </div>
+      {/* PM2: on a Custom-priced deal this tab is not shown, so it renders no
+          quote; its saved quote and versions stay on the record (PM3). */}
       {pm.won ? <WonPanel won={opp.won_version ?? null} />
-        : pm.method !== 'term_quote' ? <InactiveCard inUse={pm.method} />
+        : pm.method !== 'term_quote' ? null
         : (
           <>
             <TermVersionCard versions={versions} workingLabel={opp.working_version ?? null} approvedLabel={opp.approved_version ?? null}
@@ -490,21 +451,5 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
   )
 }
 
-/** The Commercials tab's half of V2: the same bar, and the inactive line when Term quote is in use. */
-export function CommercialsMethodHost({ opp, patch, reload }: { opp: TermOpp, patch: Patch, reload: () => void }) {
-  const pm = usePricingMethod(opp, patch, reload)
-  // V2: "the inactive tab shows only" the line. The pane's other content is
-  // the vanilla shell's and the Commercials panel's, so it is hidden by one
-  // attribute on this host's own pane, read by one CSS rule.
-  useEffect(() => {
-    const pane = document.getElementById('opp-tab-commercial')
-    if (pane) pane.setAttribute('data-pricing-inactive', String(pm.method !== 'commercials'))
-  }, [pm.method])
-  return (
-    <>
-      <PricingMethodBar method={pm.method} disabled={pm.won} busy={pm.busy} onChoose={(m) => { void pm.choose(m) }} />
-      {pm.error ? <p className="msg-error" role="alert">{pm.error}</p> : null}
-      {pm.method !== 'commercials' ? <InactiveCard inUse={pm.method} /> : null}
-    </>
-  )
-}
+// The Commercials tab's half of V2 (CommercialsMethodHost) went with it: the
+// pane is shown only on a Custom-priced deal, so it has nothing to say.

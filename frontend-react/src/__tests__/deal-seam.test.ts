@@ -43,11 +43,21 @@ const sources = (over: Partial<Src> = {}): Src => ({
 })
 
 describe('the seam is exactly the ruled set', () => {
-  test('seven members, and nothing else', () => {
+  // TIDY_1 PM3 (John 2026-11-26) adds the EIGHTH, discardUnsaved: the method
+  // switch on the Reference tab discards this form's edits through it once
+  // the person accepts the dialogue. The set is still exact, so a ninth is red.
+  test('eight members, and nothing else', () => {
     expect(Object.keys(makeSeam(sources())).sort()).toEqual([
-      'freezeCurrentState', 'hasUnsavedChanges', 'oppCurrentVersionRejection',
+      'discardUnsaved', 'freezeCurrentState', 'hasUnsavedChanges', 'oppCurrentVersionRejection',
       'oppRefreshVersionActions', 'populateForm', 'readContractorMilestones', 'recompute',
     ])
+  })
+
+  test('PM3: discardUnsaved puts the SAVED baseline back through populate, and writes nothing', () => {
+    const src = sources()
+    makeSeam(src).discardUnsaved()
+    expect(src.populate).toHaveBeenCalledWith(cleanBaseline())
+    expect(src.save).not.toHaveBeenCalled()
   })
 
   // The reason box is version machinery living in the form's DOM. It moves

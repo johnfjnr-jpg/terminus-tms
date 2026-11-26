@@ -30,7 +30,7 @@ const TERMS = [12, 24, 36, 48, 60, 72, 84, 96, 108, 120]
 
 // ── CR1: the type-to-filter order, and only a listed country ─────────────
 
-test('CR1: names starting with the typed letters come first, then names containing them', RED, async () => {
+test('CR1: names starting with the typed letters come first, then names containing them', async () => {
   const { matchCountries } = await lib('src/lib/country-regions.js')
   assert.deepEqual(matchCountries(LIST, 'Si').map((r) => r.country),
     ['Sierra Leone', 'Singapore', 'Sint Maarten', 'Russia', 'Tunisia'])
@@ -40,7 +40,7 @@ test('CR1: names starting with the typed letters come first, then names containi
   assert.deepEqual(matchCountries(LIST, 'zz'), [], 'and a query nothing matches is empty, not the whole list')
 })
 
-test('CR1: a listed country is found case-insensitively; a blank or a misspelling is not listed', RED, async () => {
+test('CR1: a listed country is found case-insensitively; a blank or a misspelling is not listed', async () => {
   const { isListedCountry, findCountry } = await lib('src/lib/country-regions.js')
   assert.equal(isListedCountry(LIST, 'singapore'), true)
   assert.equal(findCountry(LIST, ' Iceland ').country, 'Iceland')
@@ -48,7 +48,7 @@ test('CR1: a listed country is found case-insensitively; a blank or a misspellin
   assert.equal(isListedCountry(LIST, ''), false)
 })
 
-test('CR1: the PATCH refusal names an unlisted country on either key, and passes a listed one, a clear and an absent key', RED, async () => {
+test('CR1: the PATCH refusal names an unlisted country on either key, and passes a listed one, a clear and an absent key', async () => {
   const { unlistedCountryRefusal } = await lib('src/lib/country-regions.js')
   assert.match(unlistedCountryRefusal(LIST, { country: 'Singaore' }) ?? '', /country must be a country from the country list/)
   assert.match(unlistedCountryRefusal(LIST, { commCountry: 'Narnia' }) ?? '', /commCountry/)
@@ -57,13 +57,13 @@ test('CR1: the PATCH refusal names an unlisted country on either key, and passes
   assert.equal(unlistedCountryRefusal(LIST, { duration: 60 }), null, 'a write without a country is not asked')
 })
 
-test('CR1: PATCH /opportunities/:id reads the table and refuses with that function', RED, () => {
+test('CR1: PATCH /opportunities/:id reads the table and refuses with that function', () => {
   const src = js('src/routes/opportunities.js')
   assert.ok(src.includes('unlistedCountryRefusal('), 'the route calls the shared refusal')
   assert.ok(src.includes('readCountryRegions('), 'and reads the list it refuses against')
 })
 
-test('CR1: GET /api/country-regions serves the list, registered on the authenticated app', RED, () => {
+test('CR1: GET /api/country-regions serves the list, registered on the authenticated app', () => {
   const route = js('src/routes/country-regions.js')
   assert.ok(route.includes("app.get('/country-regions'"), 'the route exists')
   assert.ok(route.includes('readCountryRegions('), 'through the one reader')
@@ -72,7 +72,7 @@ test('CR1: GET /api/country-regions serves the list, registered on the authentic
 
 // ── CR2: a Country sets its Region ───────────────────────────────────────
 
-test('CR2: each Country key names the Region key it sets, and a listed country gives its region', RED, async () => {
+test('CR2: each Country key names the Region key it sets, and a listed country gives its region', async () => {
   const { COUNTRY_REGION_PAIRS, regionOfCountry } = await lib('src/lib/country-regions.js')
   assert.deepEqual({ ...COUNTRY_REGION_PAIRS }, { country: 'region', commCountry: 'commRegion' })
   assert.equal(regionOfCountry(LIST, 'Iceland'), 'Europe & UK')
@@ -81,14 +81,14 @@ test('CR2: each Country key names the Region key it sets, and a listed country g
 
 // ── CT: Contract Duration's choices ──────────────────────────────────────
 
-test('CT: a TERMS entry reads "<n> years (<m> months)", one year singular', RED, async () => {
+test('CT: a TERMS entry reads "<n> years (<m> months)", one year singular', async () => {
   const { termLabel } = await lib('src/lib/contract-duration.js')
   assert.equal(termLabel(12), '1 year (12 months)')
   assert.equal(termLabel(60), '5 years (60 months)')
   assert.equal(termLabel(120), '10 years (120 months)')
 })
 
-test('CT: the dropdown offers TERMS, and a stored duration not in TERMS is kept as "custom: <m> months"', RED, async () => {
+test('CT: the dropdown offers TERMS, and a stored duration not in TERMS is kept as "custom: <m> months"', async () => {
   const { durationOptions, isOfferedTerm } = await lib('src/lib/contract-duration.js')
   const plain = durationOptions(TERMS, '60')
   assert.equal(plain.length, TERMS.length)
@@ -102,7 +102,7 @@ test('CT: the dropdown offers TERMS, and a stored duration not in TERMS is kept 
 
 // ── PM1, PM2, HD: the labels ─────────────────────────────────────────────
 
-test('PM1, PM2, HD: the switch and header say Term pricing or Custom; the tab says Custom pricing; the internal names are unchanged', RED, async () => {
+test('PM1, PM2, HD: the switch and header say Term pricing or Custom; the tab says Custom pricing; the internal names are unchanged', async () => {
   const m = await lib('src/lib/pricing-method.js')
   assert.deepEqual({ ...m.PRICING_METHOD_SHORT_LABELS }, { term_quote: 'Term pricing', commercials: 'Custom' })
   assert.deepEqual({ ...m.PRICING_TAB_LABELS }, { term_quote: 'Term quote', commercials: 'Custom pricing' })
@@ -112,7 +112,7 @@ test('PM1, PM2, HD: the switch and header say Term pricing or Custom; the tab sa
   assert.equal(m.PRICING_METHOD_LABELS.commercials, 'Commercials', 'PM3: the approval page block is unchanged')
 })
 
-test('HD: the detail route sends the Pricing figure, and the header prints it as the eighth figure', RED, () => {
+test('HD: the detail route sends the Pricing figure, and the header prints it as the eighth figure', () => {
   assert.ok(js('src/routes/opportunities.js').includes('pricing_label: pricingLabelOf('), 'the server composes it')
   const app = js('frontend/app.js')
   const head = app.slice(app.indexOf('function renderOppHeadline('), app.indexOf('function renderOppCards('))
@@ -121,7 +121,7 @@ test('HD: the detail route sends the Pricing figure, and the header prints it as
   assert.ok(head.indexOf("'Pricing'") > head.indexOf("'Working version'"), 'eighth, after Working version')
 })
 
-test('HD: the strip is four columns by default, eight only where a container query says eight fit', RED, () => {
+test('HD: the strip is four columns by default, eight only where a container query says eight fit', () => {
   const css = stripComments(maybe('frontend/style.css'), 'css')
   const rule = css.slice(css.indexOf('.opp-headline {'), css.indexOf('}', css.indexOf('.opp-headline {')))
   assert.match(rule, /grid-template-columns:\s*repeat\(4,/)
@@ -130,7 +130,7 @@ test('HD: the strip is four columns by default, eight only where a container que
 
 // ── PM2: the tab strip skips a hidden tab ────────────────────────────────
 
-test('PM2: the shared tab strip\'s arrow keys move only between tabs that are shown', RED, () => {
+test('PM2: the shared tab strip\'s arrow keys move only between tabs that are shown', () => {
   const app = js('frontend/app.js')
   const strip = app.slice(app.indexOf('window.createTabStrip = function'), app.indexOf('const oppTabStrip'))
   assert.ok(strip.includes("stripEl.addEventListener('keydown'"), 'the keyboard handler is there')
@@ -139,14 +139,14 @@ test('PM2: the shared tab strip\'s arrow keys move only between tabs that are sh
 
 // ── PM3: the leave guard can name and discard one source ────────────────
 
-test('PM3: the registry answers whether one source is dirty and can discard that source', RED, () => {
+test('PM3: the registry answers whether one source is dirty and can discard that source', () => {
   const app = js('frontend/app.js')
   assert.ok(app.includes('window.tmsRegisterDirtySource = function (name, isDirty, discard)'), 'a source registers its discard')
   assert.ok(app.includes('window.tmsSourceDirty = function'), 'one source is asked')
   assert.ok(app.includes('window.tmsDiscardSource = function'), 'and one source is discarded')
 })
 
-test('PM2: the Commercials pane no longer carries the method bar or the inactive rule', RED, () => {
+test('PM2: the Commercials pane no longer carries the method bar or the inactive rule', () => {
   const html = maybe('frontend/index.html')
   assert.ok(html.includes('id="opp-tab-commercial"'), 'the pane is still there')
   assert.ok(!stripComments(html, 'html').includes('opp-pricing-method-commercial'), 'its method host is gone')
@@ -158,7 +158,7 @@ test('PM2: the Commercials pane no longer carries the method bar or the inactive
 const D = 'supabase/migrations/20261126000004_country_regions_iso_seed.sql'
 const DR = 'supabase/rollbacks/20261126000004_country_regions_iso_seed.rollback.sql'
 
-test('D: the seed carries every ISO 3166-1 entry once, each in one of the five regions', RED, async () => {
+test('D: the seed carries every ISO 3166-1 entry once, each in one of the five regions', async () => {
   const { REGIONS } = await lib('src/lib/country-regions.js')
   const sql = stripSql(maybe(D))
   const rows = [...sql.matchAll(/\(\s*'((?:[^']|'')+)'\s*,\s*'([^']+)'\s*\)/g)].map((m) => [m[1].replace(/''/g, "'"), m[2]])
@@ -170,7 +170,7 @@ test('D: the seed carries every ISO 3166-1 entry once, each in one of the five r
   }
 })
 
-test('D: the seed never overwrites a row, writes no ledger row, and is idempotent', RED, () => {
+test('D: the seed never overwrites a row, writes no ledger row, and is idempotent', () => {
   const sql = stripSql(maybe(D))
   assert.ok(sql.includes('insert into public.country_regions'), 'the seed inserts')
   assert.match(sql, /on conflict do nothing/, 'and does nothing on a row that exists')
@@ -178,7 +178,7 @@ test('D: the seed never overwrites a row, writes no ledger row, and is idempoten
   assert.ok(!/schema_migrations/.test(sql), 'Architecture 10 corrected: the file writes no ledger row')
 })
 
-test('D: the rollback removes only rows still exactly as D seeded them, and keeps C\'s two', RED, () => {
+test('D: the rollback removes only rows still exactly as D seeded them, and keeps C\'s two', () => {
   const sql = stripSql(maybe(DR))
   assert.ok(sql.includes('delete from public.country_regions'), 'the rollback deletes')
   assert.match(sql, /\(country, region\) in \(/, 'by the exact pair, so a row an admin changed is kept')

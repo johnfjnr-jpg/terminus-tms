@@ -38,3 +38,23 @@ export function creationPricingMethod(requested) {
 
 /** What each method is called in a sentence a person reads. */
 export const PRICING_METHOD_LABELS = Object.freeze({ term_quote: 'Term quote', commercials: 'Commercials' })
+
+// ── TIDY_1 PM1, PM2 AND HD (John 2026-11-26) ──────────────────────────────
+//
+// The Reference tab's switch and the header's Pricing figure say "Term
+// pricing" or "Custom"; the pricing tab a Commercials-priced deal shows is
+// RENAMED "Custom pricing". DISPLAY RENAMES ONLY (Architecture 6): the method
+// values, the version kinds and every internal name are unchanged. The
+// approval page's method-changed block keeps PRICING_METHOD_LABELS above, as
+// PM3 rules.
+
+/** The switch's two choices and the header's Pricing figure (PM1, HD). */
+export const PRICING_METHOD_SHORT_LABELS = Object.freeze({ term_quote: 'Term pricing', commercials: 'Custom' })
+
+/** The one pricing tab each method shows (PM2). */
+export const PRICING_TAB_LABELS = Object.freeze({ term_quote: 'Term quote', commercials: 'Custom pricing' })
+
+/** The header's Pricing figure for a record (HD), through the one reader. */
+export function pricingLabelOf(payload) {
+  return PRICING_METHOD_SHORT_LABELS[pricingMethodOf(payload)]
+}

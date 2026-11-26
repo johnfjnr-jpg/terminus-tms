@@ -16,7 +16,8 @@ import { WRITABLE_NUMERIC_KEYS, isStorableNumeric } from '../lib/numeric-payload
 import { headlineTcv, weightedValue, issuedMajor, workingVersionOf, approvedVersionOf, wonHeadline, wonVersionsOf } from '../lib/opportunity-headline.js'
 // TERM_QUOTES P6: today's term settings, read once per request, for a term record's headline.
 import { readTermParams } from '../lib/term-params.js'
-import { PRICING_METHODS } from '../lib/pricing-method.js'
+import { PRICING_METHODS, pricingLabelOf } from '../lib/pricing-method.js'
+import { readCountryRegions, unlistedCountryRefusal } from '../lib/country-regions.js'
 import { paymentBasisText, termQuoteShapeRefusal } from '../lib/term-quote.js'
 import { WON_STAGE } from '../lib/pricing-keys.js'
 // R-L4a: the link and the scope word, imported rather than restated.
@@ -454,6 +455,9 @@ export default async function opportunitiesRoutes(app) {
         payload: headlinePayload,
       })),
       working_version: workingVersionOf((latestVer?.data ?? [])[0] ?? null, headlinePayload),
+      // TIDY_1 HD: the header's eighth figure, composed here through the one
+      // reader so the strip prints it and decides nothing.
+      pricing_label: pricingLabelOf(headlinePayload),
       account,
       key_contacts
     }
@@ -916,6 +920,18 @@ export default async function opportunitiesRoutes(app) {
     }
 
     const db = createUserClient(request.jwt)
+
+    // TIDY_1 CR1 (John 2026-11-26): only a country from the list can be
+    // saved, on either Country key. Asked only when the write carries one, so
+    // a stored custom value is never refused by an unrelated save, and a blank
+    // clears the field. Through the one reader GET /country-regions serves.
+    if ('country' in payload || 'commCountry' in payload) {
+      let countries
+      try { countries = await readCountryRegions(db) }
+      catch (err) { return reply.code(500).send({ error: err.message }) }
+      const refused = unlistedCountryRefusal(countries, payload)
+      if (refused) return reply.code(400).send({ error: refused })
+    }
 
     const { data: record, error: recordErr } = await db
       .from('records')

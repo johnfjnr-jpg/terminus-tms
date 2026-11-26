@@ -121,10 +121,29 @@ function showApp(session) {
 // Re-registering a name replaces it, and only the registration that is still
 // current can remove itself: a remount registers the new form before React
 // runs the old one's cleanup.
-const dirtySources = new Map()
-window.tmsRegisterDirtySource = function (name, isDirty) {
+const dirtySources = new Map(), dirtyDiscards = new Map()
+// TIDY_1 PM3 (John 2026-11-26): a source may also register how it DISCARDS
+// its edits, so the method switch on the Reference tab can ask whether the
+// pricing tab it is about to hide holds unsaved edits and, once the person
+// accepts the one dialogue, really throw them away. Without the discard the
+// dialogue's "Discard" would be false: the edits would come back with the tab.
+window.tmsRegisterDirtySource = function (name, isDirty, discard) {
   dirtySources.set(name, isDirty)
-  return () => { if (dirtySources.get(name) === isDirty) dirtySources.delete(name) }
+  if (typeof discard === 'function') dirtyDiscards.set(name, discard)
+  else dirtyDiscards.delete(name)
+  return () => {
+    if (dirtySources.get(name) === isDirty) { dirtySources.delete(name); dirtyDiscards.delete(name) }
+  }
+}
+// One source, asked at the moment of asking. A throwing source reads clean,
+// as in dirtySourceNames below.
+window.tmsSourceDirty = function (name) {
+  const isDirty = dirtySources.get(name)
+  try { return !!isDirty?.() } catch { return false }
+}
+window.tmsDiscardSource = function (name) {
+  const discard = dirtyDiscards.get(name)
+  if (typeof discard === 'function') discard()
 }
 window.tmsRegisterDirtySource('assessment', () => oppAssessDirtyKeys().length > 0)
 
@@ -606,7 +625,10 @@ window.createTabStrip = function ({ strip, keyAttr, dataAttr, tabs, tabClass, pa
   stripEl.addEventListener('keydown', e => {
     const btn = e.target.closest('.detail-tab')
     if (!btn || !stripEl.contains(btn)) return
-    const btns = buttons()
+    // TIDY_1 PM2: a hidden tab is not a stop. The Opportunity shows only its
+    // active pricing tab, so the arrows walk the SHOWN tabs; a strip that
+    // hides nothing walks every tab exactly as before.
+    const btns = buttons().filter((b) => !b.hidden)
     const i = btns.indexOf(btn)
     let next = null
     if (e.key === 'ArrowRight') next = btns[(i + 1) % btns.length]
@@ -7403,6 +7425,11 @@ function renderOppHeadline(opp) {
     // field beside it. The two read the same kind of absence and were saying it
     // two ways, which reads as two different states rather than one.
     oppHeadlineFigure('Working version', opp.working_version ?? null, { absent: 'None' }),
+    // TIDY_1 HD (John 2026-11-26): the eighth figure, "Term pricing" or
+    // "Custom", composed by the server through pricingLabelOf. The grid is
+    // four by two by default and one row only where its container query says
+    // all eight fit (style.css), so this cell never sits alone on a row.
+    oppHeadlineFigure('Pricing', opp.pricing_label ?? null),
   ].join('')
   // FROZEN_FIGURES R-FF4: on a Closed Won record the contract value is the
   // WON version's, and this says whose figures they are (or, with no won

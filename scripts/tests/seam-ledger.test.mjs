@@ -70,6 +70,13 @@ const REACHES_BACK = {
     + 'beforeunload ask. The registry lives in app.js beside the dialogue it opens, so '
     + 'the Commercials form, the Term quote tab and the assessment drafts are asked by '
     + 'one predicate rather than three',
+  // TIDY_1 PM3 (John 2026-11-26): the Reference tab's method switch asks the
+  // leave guard whether the pricing tab it is about to hide holds unsaved
+  // edits, and, once the person accepts the dialogue, discards them through
+  // that tab's own registered discard. The registry is the guard's; a second
+  // dirty record kept by the switch would be a second reader of one fact.
+  isSourceDirty: 'TIDY_1 PM3: one leave-guard source, asked before a method switch hides its tab',
+  discardSource: 'TIDY_1 PM3: that source\'s own discard, once the person accepts the dialogue',
   requestChangeReason: 'the shared change-reason dialogue',
   getOppLoadedRevision: 'unused by this surface, declared by the seam',
   setContactReturnView: 'unused by this surface, declared by the seam',

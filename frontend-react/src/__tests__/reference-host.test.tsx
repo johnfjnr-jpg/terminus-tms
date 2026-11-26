@@ -135,13 +135,16 @@ describe('F1: the key contacts table', () => {
 describe('H: what the host actually sends', () => {
   test('H1 ONLY WHAT MOVED. An untouched key is never in the payload', async () => {
     await mount()
-    await editRow('country', 'Malaysia')
+    // TIDY_1 CR1: Country is a combobox now and only a LISTED choice becomes a
+    // draft, so free text is typed into City, which is still free text. The
+    // claim is about what the save carries, not about the field.
+    await editRow('commCity', 'Kuala Lumpur')
     await save()
     expect(patches).toHaveLength(1)
     const body = patches[0].body as { payload: Record<string, unknown> }
     expect(Object.keys(body.payload).sort(),
-      'the save carried a key nobody edited').toEqual(['country'])
-    expect(body.payload.country).toBe('Malaysia')
+      'the save carried a key nobody edited').toEqual(['commCity'])
+    expect(body.payload.commCity).toBe('Kuala Lumpur')
   })
 
   test('H2 a numeric key is sent as a NUMBER, not an input\'s string', async () => {
@@ -281,7 +284,7 @@ describe('E: the Est. Close Date write path', () => {
     // A person pressed Save once. Needing a second press for the fields that
     // were not the date is the behaviour the vanilla deliberately avoided.
     await mount()
-    await editRow('country', 'Malaysia')
+    await editRow('commCity', 'Kuala Lumpur')
     await typeDate('2027-01-31')
     await save()
     expect(patches, 'the rest was saved before the date was settled').toHaveLength(0)
@@ -289,7 +292,7 @@ describe('E: the Est. Close Date write path', () => {
     await act(async () => { await reasonOpts!.onDone?.() })
     expect(patches, 'the other dirty field needed a second Save').toHaveLength(1)
     const body = patches[0].body as { payload: Record<string, unknown> }
-    expect(Object.keys(body.payload)).toEqual(['country'])
+    expect(Object.keys(body.payload)).toEqual(['commCity'])
   })
 
   test('E5 a REFUSED first recording lands where the person can see it', async () => {
@@ -318,14 +321,14 @@ describe('E: the Est. Close Date write path', () => {
   test('E7 CANCEL touches nothing', async () => {
     // Cancelling the reason for one field must not discard an unrelated edit.
     await mount()
-    await editRow('country', 'Malaysia')
+    await editRow('commCity', 'Kuala Lumpur')
     await typeDate('2027-01-31')
     await save()
     reasonOpts!.onCancel?.()
     expect(posts, 'cancel wrote the date').toHaveLength(0)
     expect(patches, 'cancel saved the rest anyway').toHaveLength(0)
-    expect((must('[data-testid="input-country"]') as HTMLInputElement).value,
-      'cancel discarded an unrelated edit').toBe('Malaysia')
+    expect((must('[data-testid="input-commCity"]') as HTMLInputElement).value,
+      'cancel discarded an unrelated edit').toBe('Kuala Lumpur')
   })
 
   test('E8 an UNCHANGED date is not a move, so no dialogue opens', async () => {

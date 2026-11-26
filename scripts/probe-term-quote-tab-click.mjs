@@ -155,8 +155,12 @@ try {
 
   // ── K1 ──
   section('K1')
-  const tabs = await page.evaluate(() => [...document.querySelectorAll('#opp-detail-tabs .detail-tab')].map((t) => t.textContent.trim()))
-  check('K1: the tab order begins Reference | Term quote | Commercials | Assessment', JSON.stringify(tabs.slice(0, 4)) === JSON.stringify(['Reference', 'Term quote', 'Commercials', 'Assessment']), tabs.join(' | '))
+  // TIDY_1 PM2 (John 2026-11-26): only the ACTIVE pricing tab is SHOWN, read
+  // by computed display rather than by the attribute (Verification 4), and the
+  // Commercials tab is labelled "Custom pricing" where it shows.
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('#opp-detail-tabs .detail-tab')]
+    .filter((t) => getComputedStyle(t).display !== 'none').map((t) => t.textContent.trim()))
+  check('K1: on a term-priced deal the shown tabs begin Reference | Term quote | Assessment (PM2)', JSON.stringify(tabs.slice(0, 3)) === JSON.stringify(['Reference', 'Term quote', 'Assessment']), tabs.join(' | '))
   const landing = await page.evaluate(() => document.querySelector('#opp-detail-tabs .detail-tab.active')?.textContent.trim())
   check('K1: the landing tab is Reference', landing === 'Reference', landing)
 
@@ -207,12 +211,16 @@ try {
 
   // ── K6 ──
   section('K6')
-  await open(); await tab('commercial')
-  const inactive = await sleepless(page, () => document.querySelector('#opp-tab-commercial [data-testid="pm-inactive"] .pm-inactive-head')?.textContent.trim() === 'Not in use. This deal is priced by Term quote.')
-  const formHidden = await page.evaluate(() => getComputedStyle(document.getElementById('deal-form-root')).display === 'none'
-    && getComputedStyle(document.getElementById('deal-version-root') ?? document.body).display === 'none')
-  check('K6: the Commercials tab shows the artboard 3 line', inactive)
-  check('K6: and only that: the deal form and its version card are not displayed (computed style)', formHidden)
+  // TIDY_1 PM2 SUPERSEDES artboard 3's line: on a term-priced deal the
+  // Custom pricing tab is not shown at all, and no pane can be opened from it.
+  await open()
+  const k6 = await page.evaluate(() => {
+    const b = document.querySelector('#opp-detail-tabs [data-opp-tab="commercial"]')
+    return { exists: !!b, shown: b ? getComputedStyle(b).display !== 'none' : null, label: b?.textContent.trim(),
+      paneShown: getComputedStyle(document.getElementById('opp-tab-commercial')).display !== 'none' }
+  })
+  check('K6: the Custom pricing tab exists and is NOT shown on a term-priced deal (computed style)', k6.exists && k6.shown === false, JSON.stringify(k6))
+  check('K6: and its pane is not displayed', k6.paneShown === false, JSON.stringify(k6))
 
   // ── K7 ──
   section('K7')
@@ -293,19 +301,37 @@ try {
 
   // ── K10 ──
   section('K10')
-  await open(); await tab('term')
-  // K1 (2026-11-25): the merged gate's red was this click sending NO request.
-  // The control is now read and made to be live before it is clicked.
-  const clickedComm = await clickWhenLive('#opp-tab-term [data-testid="pm-commercials"]', 'K10 pm-commercials')
+  // TIDY_1 PM1 (John 2026-11-26) SUPERSEDES V2: the one switch is on the
+  // Reference tab, in Key Dates. K1 (2026-11-25): the control is read and made
+  // to be live before it is clicked. The TIMINGS are K10's re-measure from the
+  // click: how long the switch sits disabled after it is pressed.
+  await open(); await tab('reference')
+  const switchLive = (s) => { const e = document.querySelector(s); return !!e && !e.disabled }
+  const clickedComm = await clickWhenLive('#ref-root [data-testid="pm-commercials"]', 'K10 pm-commercials')
+  const t0 = Date.now()
   let m = null
   for (let i = 0; clickedComm && i < 40; i++) { m = (await recordPayload()).payload?.pricingMethod; if (m === 'commercials') break; await new Promise((r) => setTimeout(r, 500)) }
-  const termInactive = await sleepless(page, () => document.querySelector('#opp-tab-term [data-testid="pm-inactive"] .pm-inactive-head')?.textContent.trim() === 'Not in use. This deal is priced by Commercials.')
-  check('K10: choosing Commercials writes pricingMethod, and the Term quote tab goes inactive', clickedComm && m === 'commercials' && termInactive, `clicked ${clickedComm}; ${m} ${termInactive}; PATCHes ${JSON.stringify(patches.slice(-3))}`)
-  await tab('commercial')
-  // K4: the same selector, so the same helper.
-  await clickWhenLive('#opp-tab-commercial [data-testid="pm-term_quote"]', 'K10 pm-term_quote')
-  for (let i = 0; i < 40; i++) { m = (await recordPayload()).payload?.pricingMethod; if (m === 'term_quote') break; await new Promise((r) => setTimeout(r, 500)) }
-  check('K10: and back, from the Commercials tab\'s selector', m === 'term_quote', m)
+  const shownAfter = await sleepless(page, () => {
+    const show = (k) => { const b = document.querySelector(`#opp-detail-tabs [data-opp-tab="${k}"]`); return !!b && getComputedStyle(b).display !== 'none' }
+    return show('commercial') && !show('term')
+      && document.querySelector('#opp-detail-tabs [data-opp-tab="commercial"]')?.textContent.trim() === 'Custom pricing'
+      && document.querySelector('#ref-root [data-testid="pm-commercials"]')?.getAttribute('aria-pressed') === 'true'
+  })
+  const liveAgain = await page.waitForFunction(switchLive, { timeout: 30000 }, '#ref-root [data-testid="pm-term_quote"]').then(() => Date.now() - t0, () => null)
+  console.log(`  K10 timing: the switch was live again ${liveAgain}ms after the click to Custom`)
+  check('K10: choosing Custom on the Reference tab writes pricingMethod; Custom pricing is shown and Term quote is not', clickedComm && m === 'commercials' && shownAfter, `clicked ${clickedComm}; ${m} ${shownAfter}; PATCHes ${JSON.stringify(patches.slice(-3))}`)
+  check('K10: the switch is live again within 10s of the click (re-measured from the click)', liveAgain !== null && liveAgain < 10000, `${liveAgain}ms`)
+  const clickedBack = await clickWhenLive('#ref-root [data-testid="pm-term_quote"]', 'K10 pm-term_quote')
+  const t1 = Date.now()
+  for (let i = 0; clickedBack && i < 40; i++) { m = (await recordPayload()).payload?.pricingMethod; if (m === 'term_quote') break; await new Promise((r) => setTimeout(r, 500)) }
+  const backShown = await sleepless(page, () => {
+    const show = (k) => { const b = document.querySelector(`#opp-detail-tabs [data-opp-tab="${k}"]`); return !!b && getComputedStyle(b).display !== 'none' }
+    return show('term') && !show('commercial')
+  })
+  const liveBack = await page.waitForFunction(switchLive, { timeout: 30000 }, '#ref-root [data-testid="pm-commercials"]').then(() => Date.now() - t1, () => null)
+  console.log(`  K10 timing: the switch was live again ${liveBack}ms after the click back to Term pricing`)
+  check('K10: and back to Term pricing from the same switch; Term quote is shown again', m === 'term_quote' && backShown, `${m} ${backShown}`)
+  check('K10: live again within 10s of that click too', liveBack !== null && liveBack < 10000, `${liveBack}ms`)
 
   // ── K11: the TAGGED FIXTURE draft, seeded by the service role ──
   section('K11')
@@ -347,9 +373,10 @@ try {
   const v2row = (await versionsOf()).find((v) => v.id === v2.id)
   await open(); await tab('term')
   const wonShown = await sleepless(page, (t) => document.querySelector('#opp-tab-term [data-testid="tq-won"] b')?.textContent.trim() === t, CLOSED_WON_PRICING_REFUSAL)
+  // PM1: the switch is on the Reference tab, and disabled there at Closed Won.
   const lock = await page.evaluate(() => ({
-    term: document.querySelector('#opp-tab-term [data-testid="pm-term_quote"]')?.disabled,
-    comm: document.querySelector('#opp-tab-term [data-testid="pm-commercials"]')?.disabled,
+    term: document.querySelector('#ref-root [data-testid="pm-term_quote"]')?.disabled,
+    comm: document.querySelector('#ref-root [data-testid="pm-commercials"]')?.disabled,
     save: !!document.querySelector('#opp-tab-term [data-testid="tq-save"]'),
     submit: !!document.querySelector('#opp-tab-term [data-testid="tq-submit"]'),
     base: document.querySelector('#opp-tab-term [data-testid="tq-won-base"]')?.textContent.trim(),

@@ -18,6 +18,10 @@ import { note, prepend, type Note } from '../contact/notes'
 // cannot hold different opinions about when a reason is required.
 // Verification 20, and one better than the vanilla: no bridge in between.
 import { closeDateNeedsReason } from '../../../src/lib/opportunity-dates.js'
+import { pricingMethodOf } from '../../../src/lib/pricing-method.js'
+import { WON_STAGE } from '../../../src/lib/pricing-keys.js'
+import type { ReferencePricing } from './ReferencePanel'
+import { switchPricingMethod, type Method } from './pricingSwitch'
 
 interface OppLike {
   id: string
@@ -81,6 +85,53 @@ export function ReferenceHost({ opp, registerReload }: {
     })()
     return () => { live = false }
   }, [shell])
+
+  // ── TIDY_1: THE TERMS SETTING AND THE COUNTRY LIST ──────────────────────
+  // Read once per mount, each the route its own owner serves: TERMS from
+  // GET /term-pricing (the Term quote tab's own read), the countries from
+  // GET /country-regions (the list the PATCH refuses against). A failed read
+  // leaves null, which the rows show as read-only rather than as an empty
+  // choice (CT, CR1).
+  const [terms, setTerms] = useState<number[] | null>(null)
+  const [countries, setCountries] = useState<{ country: string, region: string }[] | null>(null)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const r = await shell.api<{ settings?: { TERMS?: unknown } }>('GET', '/api/term-pricing')
+      const t = r.ok ? r.data?.settings?.TERMS : null
+      if (live) setTerms(Array.isArray(t) ? t.map(Number) : null)
+    })()
+    void (async () => {
+      const r = await shell.api<{ country: string, region: string }[]>('GET', '/api/country-regions')
+      if (live) setCountries(r.ok && Array.isArray(r.data) ? r.data : null)
+    })()
+    return () => { live = false }
+  }, [shell])
+
+  // ── PM1 AND PM3: THE METHOD SWITCH ──────────────────────────────────────
+  // It writes `pricingMethod` alone, through the record's one writer, and
+  // reloads the page so the header (HD), the shown pricing tab (PM2) and this
+  // tab's duration editor (CT) all follow. Over unsaved edits on the tab it is
+  // about to hide, the one dialogue asks first (switchPricingMethod).
+  const method = pricingMethodOf(record.payload ?? {}) as Method
+  const [methodBusy, setMethodBusy] = useState(false)
+  const [methodError, setMethodError] = useState<string | null>(null)
+  const writeMethod = async (m: Method) => {
+    setMethodBusy(true); setMethodError(null)
+    try {
+      const r = await window.oppPatch!(opp.id, { payload: { pricingMethod: m } })
+      if (!r.ok) {
+        setMethodError((r.data as { error?: string } | undefined)?.error ?? 'The pricing method could not be changed.')
+        return
+      }
+      window.loadOpportunityDetail?.(opp.id)
+    } finally { setMethodBusy(false) }
+  }
+  const pricing: ReferencePricing = {
+    method, terms, countries, busy: methodBusy, error: methodError,
+    disabled: record.status === WON_STAGE,
+    onChoose: (m) => switchPricingMethod(shell, method, m, writeMethod),
+  }
 
   // STABLE IDENTITY, and it is load-bearing rather than an optimisation: a
   // fresh object here rebuilds every descriptor on every render, which
@@ -245,6 +296,7 @@ export function ReferenceHost({ opp, registerReload }: {
         links={links}
         closeMoves={source.payload.closeMoves}
         oppId={opp.id}
+        pricing={pricing}
         onSave={(c) => { void onSave(c) }}
         onChanged={() => { void load() }}
         notes={

@@ -14346,3 +14346,43 @@ A term-priced deal's factoring is governed by the term engine's own rules (`docs
 **What it does not change.**
 - A Commercials-priced deal is held to both rules exactly as before, including R-CF2's "only when a save changes a field it governs".
 - Switching a deal back to Commercials does not re-validate: the rules fire on a save that changes a governed field, as they always have.
+
+# TIDY_1 VIEW: ONE PRICING SWITCH ON THE REFERENCE TAB, ONE PRICING TAB SHOWN
+
+Ruled by John 2026-11-26 on the approved mockup (`prototypes/tidy-1-reference.html`;
+`TIDY_1_NOV_BRIEF.md` carries the rulings verbatim). Recorded at the build.
+
+## 1. The rulings
+
+- **PM1.** The pricing method is chosen in ONE place: the Reference tab, in Key
+  Dates, directly above Contract Duration, "Term pricing | Custom". It writes
+  `pricingMethod` at once.
+- **PM2.** Only the active pricing tab is shown. The Commercials tab is labelled
+  "Custom pricing". Display only: method values and version kinds unchanged.
+- **PM3.** A switch over unsaved edits on the tab being hidden asks the one
+  dialogue first, and Discard really discards. Nothing saved is deleted.
+
+## 2. What is superseded
+
+TERM_QUOTES V2 put a selector on BOTH pricing tabs, and an inactive tab showed
+artboard 3's "Not in use" line, so a person could switch from either tab and
+could still open the tab not in use. Its reasoning was that the choice belonged
+beside the pricing it changes. PM1 moves it beside the TERM it decides, since
+the method now also decides Contract Duration's editor (CT). The spec's 14.9
+clause that a method switch keeps the edits and does not ask is superseded by
+PM3, and is left visible there with a pointer.
+
+## 3. What each decision rests on (Verification 29)
+
+- **The discard is real because each pricing tab registers HOW it discards**
+  with the one leave guard (`tmsRegisterDirtySource(name, isDirty, discard)`).
+  *Rests on:* each tab's discard being its own "back to saved": the Term quote
+  tab's strip Reset, the Commercials seam's `discardUnsaved` (its baseline,
+  through populate). A tab that registers no discard would make the dialogue's
+  Discard false; the switch test asserts the discard is called.
+- **Only a listed country is saved, on the screen AND on PATCH.** *Rests on:*
+  one reader, `readCountryRegions`, serving both `GET /country-regions` and the
+  PATCH refusal, so the list offered and the list accepted cannot differ.
+- **A stored country not in the list is never rewritten.** *Rests on:* the
+  refusal asking only about keys a write carries, so an unrelated save on a
+  record holding "Singaore" still lands.

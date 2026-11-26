@@ -86,7 +86,7 @@ const rowOrder = (card: string) => [...must(`[data-testid="${card}"]`).querySele
 const dirty = (n: string) => must(`[data-field="${n}"]`).getAttribute('data-dirty') === 'true'
 
 describe('CR: Country before Region, on both cards', () => {
-  test.fails('Terminus Details reads Country then Region, after the four staff rows and before Stage', async () => {
+  test('Terminus Details reads Country then Region, after the four staff rows and before Stage', async () => {
     await mount()
     const order = rowOrder('ref-terminus')
     expect(order.indexOf('country')).toBeGreaterThan(order.indexOf('legal'))
@@ -104,7 +104,7 @@ describe('CR: Country before Region, on both cards', () => {
 })
 
 describe('PM1: the one switch, in Key Dates directly above Contract Duration', () => {
-  test.fails('the switch row is the row directly above duration, with its two choices and hint', async () => {
+  test('the switch row is the row directly above duration, with its two choices and hint', async () => {
     await mount()
     const order = rowOrder('ref-dates')
     expect(order.indexOf('pricingMethod')).toBeGreaterThanOrEqual(0)
@@ -114,7 +114,7 @@ describe('PM1: the one switch, in Key Dates directly above Contract Duration', (
     expect(must('[data-testid="pm-term_quote"]').getAttribute('aria-pressed')).toBe('true')
     expect(must('[data-field="pricingMethod"]').textContent).toContain('Decides the pricing tab and how the term is set.')
   })
-  test.fails('clicking the other method asks for it; clicking the current one asks nothing', async () => {
+  test('clicking the other method asks for it; clicking the current one asks nothing', async () => {
     const onChoose = vi.fn()
     await mount({ onChoose })
     await act(async () => { must('[data-testid="pm-term_quote"]').click() })
@@ -122,7 +122,7 @@ describe('PM1: the one switch, in Key Dates directly above Contract Duration', (
     await act(async () => { must('[data-testid="pm-commercials"]').click() })
     expect(onChoose).toHaveBeenCalledWith('commercials')
   })
-  test.fails('the switch is disabled when the panel says so, and when the door is closed', async () => {
+  test('the switch is disabled when the panel says so, and when the door is closed', async () => {
     await mount({ disabled: true })
     expect((must('[data-testid="pm-commercials"]') as HTMLButtonElement).disabled).toBe(true)
     await mount({ canEdit: false })
@@ -133,7 +133,7 @@ describe('PM1: the one switch, in Key Dates directly above Contract Duration', (
 })
 
 describe('CT: Contract Duration by method', () => {
-  test.fails('on Term pricing it is a TERMS dropdown, "5 years (60 months)", with the hint', async () => {
+  test('on Term pricing it is a TERMS dropdown, "5 years (60 months)", with the hint', async () => {
     await mount({ payload: { duration: '60' } })
     expect(display('duration').textContent).toBe('5 years (60 months)')
     const sel = must('[data-testid="input-duration"]') as HTMLSelectElement
@@ -141,7 +141,7 @@ describe('CT: Contract Duration by method', () => {
     expect([...sel.options].filter((o) => o.value).map((o) => o.textContent)).toHaveLength(TERMS.length)
     expect(must('[data-field="duration"]').textContent).toContain('Same term as the Term quote tab.')
   })
-  test.fails('a term-priced duration not in TERMS reads "custom: 30 months" until chosen, and choosing clears it', async () => {
+  test('a term-priced duration not in TERMS reads "custom: 30 months" until chosen, and choosing clears it', async () => {
     await mount({ payload: { duration: '30' } })
     expect(display('duration').textContent).toBe('custom: 30 months')
     expect(must('[data-field="duration"]').textContent).toContain('Term quotes price only the offered terms. Choose one.')
@@ -150,7 +150,7 @@ describe('CT: Contract Duration by method', () => {
     expect(dirty('duration')).toBe(true)
     expect(display('duration').textContent).toBe('3 years (36 months)')
   })
-  test.fails('on Custom it is a free months box, with its own hint', async () => {
+  test('on Custom it is a free months box, with its own hint', async () => {
     await mount({ method: 'commercials', payload: { duration: '30' } })
     expect(display('duration').textContent).toContain('30')
     expect(display('duration').textContent).toContain('months')
@@ -162,7 +162,7 @@ describe('CT: Contract Duration by method', () => {
 describe('CR1: the Country combobox', () => {
   const input = () => must('[data-testid="input-country"]') as HTMLInputElement
   const options = () => [...host.querySelectorAll('[data-field="country"] [role="option"]')].map((o) => o.textContent)
-  test.fails('typing filters: names starting with the letters first, then names containing them', async () => {
+  test('typing filters: names starting with the letters first, then names containing them', async () => {
     await mount()
     await open('country')
     expect(input().getAttribute('role')).toBe('combobox')
@@ -170,7 +170,7 @@ describe('CR1: the Country combobox', () => {
     expect(options()).toEqual(['Sierra Leone', 'Singapore', 'Sint Maarten', 'Russia', 'Tunisia'])
     expect(input().getAttribute('aria-expanded')).toBe('true')
   })
-  test.fails('arrow keys move, Enter picks the highlighted country', async () => {
+  test('arrow keys move, Enter picks the highlighted country', async () => {
     await mount()
     await open('country')
     await typeIn(input(), 'Si')
@@ -179,7 +179,7 @@ describe('CR1: the Country combobox', () => {
     expect(display('country').textContent).toBe('Singapore')
     expect(dirty('country')).toBe(true)
   })
-  test.fails('Escape puts back what was there', async () => {
+  test('Escape puts back what was there', async () => {
     await mount()
     await open('country')
     await typeIn(input(), 'Si')
@@ -189,7 +189,7 @@ describe('CR1: the Country combobox', () => {
     expect(display('country').textContent).toBe('Iceland')
     expect(dirty('country')).toBe(false)
   })
-  test.fails('only a listed country can be saved: Enter on text nothing matches records nothing', async () => {
+  test('only a listed country can be saved: Enter on text nothing matches records nothing', async () => {
     await mount()
     await open('country')
     await typeIn(input(), 'Narnia')
@@ -197,7 +197,7 @@ describe('CR1: the Country combobox', () => {
     await key(input(), 'Enter')
     expect(dirty('country')).toBe(false)
   })
-  test.fails('a stored value not in the list reads "custom: <text>", with the hint, and is not rewritten', async () => {
+  test('a stored value not in the list reads "custom: <text>", with the hint, and is not rewritten', async () => {
     await mount({ payload: { country: 'Singaore', region: 'APAC' } })
     expect(display('country').textContent).toBe('custom: Singaore')
     expect(must('[data-field="country"]').textContent).toContain('Not in the country list. Choose one to replace it.')
@@ -207,7 +207,7 @@ describe('CR1: the Country combobox', () => {
 })
 
 describe('CR2: choosing a Country sets its Region; Region stays editable', () => {
-  test.fails('picking Singapore sets Region to APAC', async () => {
+  test('picking Singapore sets Region to APAC', async () => {
     await mount()
     await open('country')
     await typeIn(must('[data-testid="input-country"]') as HTMLInputElement, 'Sing')
@@ -215,7 +215,7 @@ describe('CR2: choosing a Country sets its Region; Region stays editable', () =>
     expect(display('region').textContent).toBe('APAC')
     expect(dirty('region')).toBe(true)
   })
-  test.fails('Region changed by hand keeps its value until the Country changes again', async () => {
+  test('Region changed by hand keeps its value until the Country changes again', async () => {
     await mount()
     await open('country')
     await typeIn(must('[data-testid="input-country"]') as HTMLInputElement, 'Sing')
@@ -228,7 +228,7 @@ describe('CR2: choosing a Country sets its Region; Region stays editable', () =>
     await key(must('[data-testid="input-country"]'), 'Enter')
     expect(display('region').textContent).toBe('Africa')
   })
-  test.fails('the customer address pair does the same: commCountry sets commRegion', async () => {
+  test('the customer address pair does the same: commCountry sets commRegion', async () => {
     await mount()
     await open('commCountry')
     await typeIn(must('[data-testid="input-commCountry"]') as HTMLInputElement, 'Ice')
@@ -248,7 +248,7 @@ describe('PM3: a switch over unsaved edits on the tab being hidden', () => {
     })
     return { s, calls, accept: () => proceed?.() }
   }
-  test.fails('to Custom over a dirty term quote: the dialogue first, then the discard, then the write', async () => {
+  test('to Custom over a dirty term quote: the dialogue first, then the discard, then the write', async () => {
     const { switchPricingMethod } = await later('../reference/pricingSwitch')
     const { s, calls, accept } = shell(['term_quote'])
     const write = vi.fn(async () => { calls.push('write') })
@@ -260,14 +260,14 @@ describe('PM3: a switch over unsaved edits on the tab being hidden', () => {
     expect(calls).toEqual(['confirm', 'discard:term_quote', 'write'])
     expect(write).toHaveBeenCalledWith('commercials')
   })
-  test.fails('to Term pricing over a dirty Custom form names the commercials source', async () => {
+  test('to Term pricing over a dirty Custom form names the commercials source', async () => {
     const { switchPricingMethod } = await later('../reference/pricingSwitch')
     const { s, calls, accept } = shell(['commercials'])
     switchPricingMethod(s, 'commercials', 'term_quote', vi.fn(async () => {}))
     accept()
     expect(calls).toEqual(['confirm', 'discard:commercials'])
   })
-  test.fails('a clean hidden tab asks nothing and writes at once; edits on the tab that stays do not ask', async () => {
+  test('a clean hidden tab asks nothing and writes at once; edits on the tab that stays do not ask', async () => {
     const { switchPricingMethod } = await later('../reference/pricingSwitch')
     const { s, calls } = shell(['commercials'])
     const write = vi.fn(async () => {})
@@ -286,7 +286,7 @@ describe('PM2: only the active pricing tab is shown', () => {
       <button class="detail-tab" data-opp-tab="assessment">Assessment</button></div>`
   }
   const tab = (k: string) => document.querySelector(`[data-opp-tab="${k}"]`) as HTMLButtonElement
-  test.fails('Term pricing shows Term quote and hides the other', async () => {
+  test('Term pricing shows Term quote and hides the other', async () => {
     const { applyPricingTabs } = await later('../term-quote/pricingTabs')
     strip()
     applyPricingTabs(document, 'term_quote')
@@ -294,7 +294,7 @@ describe('PM2: only the active pricing tab is shown', () => {
     expect(tab('commercial').hidden).toBe(true)
     expect(tab('reference').hidden).toBe(false)
   })
-  test.fails('Custom shows the Commercials tab, labelled "Custom pricing", and hides Term quote', async () => {
+  test('Custom shows the Commercials tab, labelled "Custom pricing", and hides Term quote', async () => {
     const { applyPricingTabs } = await later('../term-quote/pricingTabs')
     strip()
     applyPricingTabs(document, 'commercials')
@@ -302,7 +302,7 @@ describe('PM2: only the active pricing tab is shown', () => {
     expect(tab('commercial').textContent).toBe('Custom pricing')
     expect(tab('term').hidden).toBe(true)
   })
-  test.fails('a hidden tab that was open hands the selection to Reference', async () => {
+  test('a hidden tab that was open hands the selection to Reference', async () => {
     const { applyPricingTabs } = await later('../term-quote/pricingTabs')
     strip()
     tab('term').classList.add('active')
@@ -314,7 +314,7 @@ describe('PM2: only the active pricing tab is shown', () => {
 })
 
 describe('PM3: the shell forwards a source\'s discard and asks one source', () => {
-  test.fails('registerDirtySource passes the discard through; isSourceDirty and discardSource reach the registry', async () => {
+  test('registerDirtySource passes the discard through; isSourceDirty and discardSource reach the registry', async () => {
     const { shellServices: real } = await import('../shell-services')
     const seen: unknown[] = []
     const w = window as unknown as Record<string, unknown>
