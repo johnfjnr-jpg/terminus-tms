@@ -15,7 +15,20 @@ import type { TermOpp } from '../term-quote/TermQuoteTab'
 import { TermAskBlock, WhatChangedBlock, MethodChangedBlock } from '../approval-term'
 import { tqParams, TQ1_INPUTS } from '../../../scripts/tests/fixtures/term-quote-params.mjs'
 import { CLOSED_WON_PRICING_REFUSAL } from '../../../src/lib/pricing-keys.js'
-import { termQuoteWrite } from '../../../src/lib/term-quote.js'
+import { termQuoteWrite, termQuoteValue, quoteFigures, centsMoney } from '../../../src/lib/term-quote.js'
+
+// ── F and F1 (TIDY_1, John 2026-11-26): FIGURES FROM THE ENGINE, NEVER TYPED ─
+// The won fixture was hand-typed at 3,978,240 and 45.3%, a band-count error
+// (spec 11.9). Its figures are now the ENGINE's on the fixture params, built the
+// way a frozen ask is (quoteFigures over the priced quote), so they cannot drift
+// from the calculation again (Verification 20, a number a test expects).
+const WON_Q = { units: { safesight: 80, air_quality: 0, hemir: 0 }, termMonths: 96, paymentStructure: 'opex' }
+const WON_PRICED = termQuoteValue(WON_Q, tqParams()) as { quote: { tcvNetCents: string } }
+const WON_ASK = quoteFigures(WON_PRICED.quote) as { baseTcv: number, margin: string }
+const WAS_PRICED = termQuoteValue(TQ1_INPUTS, tqParams()) as { quote: { tcvNetCents: string } }
+const WON_BASE = centsMoney(WON_PRICED.quote.tcvNetCents) as string
+const WAS_BASE = centsMoney(WAS_PRICED.quote.tcvNetCents) as string
+const WON_DELTA = `+${centsMoney(BigInt(WON_PRICED.quote.tcvNetCents) - BigInt(WAS_PRICED.quote.tcvNetCents))}`
 
 // jsdom has no ResizeObserver (the screen's fitted figures use one) and does
 // not declare the act environment; both are this test's to supply.
@@ -233,7 +246,7 @@ describe('V4: a draft reopened after the settings moved', () => {
 
 describe('V6: Closed Won', () => {
   test('the selector disabled, the refusal\'s exact words, the won version\'s frozen figures, no save or submit', async () => {
-    const won = { id: 'w', kind: 'term_quote' as const, label: 'V2.0', inputs: { units: { safesight: 80 }, termMonths: 96 }, ask: { baseTcv: 3978240, margin: '45.3' }, basis: 'OPEX' }
+    const won = { id: 'w', kind: 'term_quote' as const, label: 'V2.0', inputs: WON_Q, ask: { baseTcv: WON_ASK.baseTcv, margin: WON_ASK.margin }, basis: 'OPEX' }
     const { api } = recordingApi()
     await mount(<TermQuoteHost opp={termOpp({ status: 'Closed Won', won_version: won })} api={api as never} patch={async () => ({ ok: true })} reload={() => {}} navToken={1} />, api)
     expect(text('[data-testid="tq-won"] b')).toBe(CLOSED_WON_PRICING_REFUSAL)
@@ -241,7 +254,7 @@ describe('V6: Closed Won', () => {
     expect((q('[data-testid="pm-commercials"]') as HTMLButtonElement).disabled).toBe(true)
     expect(q('[data-testid="tq-save"]')).toBeNull()
     expect(q('[data-testid="tq-submit"]')).toBeNull()
-    expect(text('[data-testid="tq-won-base"]')).toBe('3,978,240.00')
+    expect(text('[data-testid="tq-won-base"]')).toBe(WON_BASE)
     expect((q('[data-testid="tq-won-units-safesight"]') as HTMLInputElement).disabled).toBe(true)
   })
 })
@@ -269,11 +282,11 @@ describe('V5, CF2: the approval page for a term version', () => {
     const html = renderToStaticMarkup(<WhatChangedBlock baselineLabel="V1.0" underReviewLabel="V2.0" note="n" rows={[
       { key: 'units.safesight', label: 'SafeSight units', before: '60', after: '80', changed: true, delta: null },
       { key: 'cpi', label: 'CPI', before: 'None', after: 'None', changed: false, delta: null },
-      { key: 'baseTcv', label: 'Base TCV', before: '3,414,000.00', after: '3,978,240.00', changed: true, delta: '+564,240.00' },
+      { key: 'baseTcv', label: 'Base TCV', before: WAS_BASE, after: WON_BASE, changed: true, delta: WON_DELTA },
     ]} />)
     expect(html).toContain('class="tq-same" data-testid="tq-changed-cpi"')
     expect(html).toContain('class="tq-chg" data-testid="tq-changed-units.safesight"')
-    expect(asText(html)).toContain('Base TCV 3,414,000.00 3,978,240.00 +564,240.00')
+    expect(asText(html)).toContain(`Base TCV ${WAS_BASE} ${WON_BASE} ${WON_DELTA}`)
     expect(asText(html)).toContain('V1.0 approved V2.0 under review')
   })
 
