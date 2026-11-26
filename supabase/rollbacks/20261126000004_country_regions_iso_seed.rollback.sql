@@ -74,7 +74,7 @@ where updated_by is null
   ('Denmark', 'Europe & UK'),  -- DK
   ('Dominica', 'Americas'),  -- DM
   ('Dominican Republic', 'Americas'),  -- DO
-  ('Algeria', 'Africa'),  -- DZ
+  ('Algeria', 'Middle East'),  -- DZ
   ('Ecuador', 'Americas'),  -- EC
   ('Estonia', 'Europe & UK'),  -- EE
   ('Egypt', 'Middle East'),  -- EG
@@ -147,8 +147,8 @@ where updated_by is null
   ('Lithuania', 'Europe & UK'),  -- LT
   ('Luxembourg', 'Europe & UK'),  -- LU
   ('Latvia', 'Europe & UK'),  -- LV
-  ('Libya', 'Africa'),  -- LY
-  ('Morocco', 'Africa'),  -- MA
+  ('Libya', 'Middle East'),  -- LY
+  ('Morocco', 'Middle East'),  -- MA
   ('Monaco', 'Europe & UK'),  -- MC
   ('Moldova', 'Europe & UK'),  -- MD
   ('Montenegro', 'Europe & UK'),  -- ME
@@ -233,7 +233,7 @@ where updated_by is null
   ('Tokelau', 'APAC'),  -- TK
   ('Timor-Leste', 'APAC'),  -- TL
   ('Turkmenistan', 'Europe & UK'),  -- TM
-  ('Tunisia', 'Africa'),  -- TN
+  ('Tunisia', 'Middle East'),  -- TN
   ('Tonga', 'APAC'),  -- TO
   ('Turkey', 'Europe & UK'),  -- TR
   ('Trinidad and Tobago', 'Americas'),  -- TT

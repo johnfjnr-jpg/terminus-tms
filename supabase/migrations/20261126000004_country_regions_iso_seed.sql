@@ -82,7 +82,7 @@ values
   ('Denmark', 'Europe & UK'),  -- DK
   ('Dominica', 'Americas'),  -- DM
   ('Dominican Republic', 'Americas'),  -- DO
-  ('Algeria', 'Africa'),  -- DZ BORDERLINE
+  ('Algeria', 'Middle East'),  -- DZ BORDERLINE
   ('Ecuador', 'Americas'),  -- EC
   ('Estonia', 'Europe & UK'),  -- EE
   ('Egypt', 'Middle East'),  -- EG BORDERLINE
@@ -156,8 +156,8 @@ values
   ('Lithuania', 'Europe & UK'),  -- LT
   ('Luxembourg', 'Europe & UK'),  -- LU
   ('Latvia', 'Europe & UK'),  -- LV
-  ('Libya', 'Africa'),  -- LY BORDERLINE
-  ('Morocco', 'Africa'),  -- MA BORDERLINE
+  ('Libya', 'Middle East'),  -- LY BORDERLINE
+  ('Morocco', 'Middle East'),  -- MA BORDERLINE
   ('Monaco', 'Europe & UK'),  -- MC
   ('Moldova', 'Europe & UK'),  -- MD
   ('Montenegro', 'Europe & UK'),  -- ME
@@ -243,7 +243,7 @@ values
   ('Tokelau', 'APAC'),  -- TK
   ('Timor-Leste', 'APAC'),  -- TL
   ('Turkmenistan', 'Europe & UK'),  -- TM BORDERLINE
-  ('Tunisia', 'Africa'),  -- TN BORDERLINE
+  ('Tunisia', 'Middle East'),  -- TN BORDERLINE
   ('Tonga', 'APAC'),  -- TO
   ('Turkey', 'Europe & UK'),  -- TR BORDERLINE
   ('Trinidad and Tobago', 'Americas'),  -- TT

@@ -131,3 +131,24 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 ### D2, checked from the database (2026-11-26)
 
 - **D2 is done.** "looney tunes 5 opportunity" is at revision 20 (06:48:18 UTC) with duration 60. Revision 19 (06:48:16) still read 36. The record lives in `.verify/tidy-1/d2-recheck.txt`.
+
+## Review of the view-build stop (John, 2026-11-26), appended verbatim
+
+> NOW: check out main and confirm the served app is main again (create-from-contact works), until John applies B. Switch back to tidy-1-term only after John says B is applied.
+>
+> D RULINGS: North Africa to Middle East: Algeria, Libya, Morocco, Tunisia (with Egypt, already Middle East). Western Sahara, Sudan and Djibouti stay Africa. Every other borderline proposal accepted as drafted. Regenerate D and its rollback from the list; report the diff against the reviewed draft (expect exactly those four region values, in both files); paste nothing else.
+>
+> CR1a The type-ahead matches ignoring accents and case ("cote" finds Côte d'Ivoire, "curacao" finds Curaçao, "reunion" finds Réunion), on the screen and in the server's listed-country check. Tests fail first; calibrate.
+>
+> B rehearsal reviewed: correct. John runs it; the SQL Editor does not show NOTICE output, so "Success" with no error is the pass.
+>
+> Then STOP with the D diff. Do not run the gates until John reports D and B applied.
+
+### John's answers to two questions this review raised (2026-11-26)
+
+- **The branch window.** CR1a and the D commit need tidy-1-term checked out, which breaks create-from-contact on the served app. John chose a short window now: switch, commit D, build and calibrate CR1a, then return to main and re-confirm create-from-contact.
+- **CR1a spelling.** A server request naming a listed country without its accents (for example "Cote d'Ivoire") is accepted and stored as the LISTED spelling from country_regions ("Côte d'Ivoire"), so every stored value is an exact listed name.
+
+### Done before the window (2026-11-26)
+
+- main checked out at f371a1f; the watched server's child restarted at 20:20:03, after the checkout. A fixture opportunity created through POST /contacts/:id/create-opportunity as the signed-in user (revision 1, reference code present), then torn down: 2 records soft deleted, 0 live, re-queried by tag.
