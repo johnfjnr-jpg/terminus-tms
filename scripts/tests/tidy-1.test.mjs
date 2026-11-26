@@ -246,7 +246,7 @@ test('RC: rollback B is its generator\'s output, restoring 20261122000001\'s fun
 const MIG_C = 'supabase/migrations/20261126000003_country_regions.sql'
 const RB_C = 'supabase/rollbacks/20261126000003_country_regions.rollback.sql'
 
-test('CR3: the region check lists exactly REGION_OPTIONS, in order', RED, async () => {
+test('CR3: the region check lists exactly REGION_OPTIONS, in order', async () => {
   const { REGION_OPTIONS } = await import('../../src/lib/regions.js')
   const m = stripSql(maybe(MIG_C)).match(/check \(region in \(([^)]*)\)\)/)
   assert.ok(m, 'a check constraint on region')
@@ -254,20 +254,26 @@ test('CR3: the region check lists exactly REGION_OPTIONS, in order', RED, async 
   assert.deepEqual(listed, REGION_OPTIONS)
 })
 
-test('CR: one row per country whatever its case, with RLS as term_pricing_settings', RED, () => {
+test('CR: one row per country whatever its case, with RLS as term_pricing_settings', () => {
   const c = stripSql(maybe(MIG_C))
   assert.match(c, /create table if not exists public\.country_regions/)
   assert.match(c, /create unique index if not exists \w+ on public\.country_regions \(lower\(country\)\)/)
   assert.match(c, /alter table public\.country_regions enable row level security/)
   assert.match(c, /for select\s+to authenticated\s+using \(true\)/)
-  for (const op of ['insert', 'update', 'delete']) {
+  // As term_pricing_settings exactly (the ruling): insert and update are
+  // admin-only and attributed to the caller; there is NO delete policy, so a
+  // mapping is changed, never removed. (The red test first asked for an admin
+  // delete policy too, which over-specified the ruling; corrected at the build.)
+  for (const op of ['insert', 'update']) {
     const p = c.match(new RegExp(`create policy country_regions_${op}_admin on public\\.country_regions[\\s\\S]*?;`))
     assert.ok(p, `an admin ${op} policy`)
     assert.match(p[0], /system_roles r where r\.user_id = auth\.uid\(\) and r\.role = 'admin'/, `${op} is admin-only`)
+    assert.match(p[0], /updated_by = auth\.uid\(\)/, `${op} is attributed to the caller`)
   }
+  assert.doesNotMatch(c, /for delete/, 'no delete policy, as term_pricing_settings')
 })
 
-test('CR: the seed is idempotent and is exactly the countries in use, spellings corrected', RED, () => {
+test('CR: the seed is idempotent and is exactly the countries in use, spellings corrected', () => {
   const c = stripSql(maybe(MIG_C))
   const seed = c.slice(c.indexOf('insert into public.country_regions'))
   assert.match(seed, /on conflict do nothing/)
@@ -275,7 +281,7 @@ test('CR: the seed is idempotent and is exactly the countries in use, spellings 
   assert.deepEqual(rows, [['Iceland', 'Europe & UK'], ['Singapore', 'APAC']])
 })
 
-test('CR: the rollback drops the table and its ledger row', RED, () => {
+test('CR: the rollback drops the table and its ledger row', () => {
   const r = stripSql(maybe(RB_C))
   assert.match(r, /drop table if exists public\.country_regions/)
   assert.match(r, /delete from supabase_migrations\.schema_migrations where version = '20261126000003'/)
