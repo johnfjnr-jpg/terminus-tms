@@ -90,3 +90,17 @@ Phase 0 said R1's owner is "a second staff-domain account" and read R1 as Round 
 So the "4 accounts, 8 contacts, 5 test beds" are that person's own records, not residue. The census reads them as created by the owner themself. Today the counts are 5 accounts, 10 contacts and 9 test beds.
 
 The fixture shape was a fixture handed TO the business's account, which is why teardown, scoped to the probe account's records, could not reach it.
+
+## John's answers (2026-11-26), appended verbatim
+
+TIDY_1: John's answers (2026-11-26).
+
+D2  Option 1: John set Contract Duration to 60 on that deal's Reference tab himself. Confirm from the database (revision, author, duration 60, termQuote term 60) and name it in the close-out.
+L   The four pre-ledger handovers (R5DBG6, R41SWB, R41SWEEPB, R41CLICK Opportunity): APPROVED for soft delete, each the way R1 was (re-derived, state-checked, re-queried). Report before and after.
+Correction accepted: the account in question is the business's own; its records are not residue.
+
+BUILD ORDER (resent; the earlier SEQUENCE may not have arrived):
+1. Now, no layout: GP, DF, ST, F (with F1), D3's code change, CT's engine and data side (CT1, CT5), AT and RC, and the country_regions migration (table, region check, RLS as term_pricing_settings, idempotent seed from the countries in use, with unambiguous corrected spellings only). Tests fail first in their own commit.
+2. Captures for the mockup: the Opportunity Reference tab (Terminus Details and Customer Details, including Contract Duration) and the #opp-headline strip, at 1240 and 1920, on one term-priced and one Commercials-priced live deal. Save them as PNGs under .verify/tidy-1/mockup-inputs/ and list the paths.
+3. STOP with: migrations A, B and country_regions and their rollbacks pasted in full for my review; D2's confirmation; L's result; the capture paths. Nothing applied.
+View work (CT dropdown and custom entry, CR order, the picklist and auto-fill, HD) waits for the mockup. Do not say "ready for John's push" until I have read the final report.
