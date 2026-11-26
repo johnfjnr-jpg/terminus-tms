@@ -50,6 +50,9 @@ function load({ assessDirty = [], currentOppDetailId = 'opp-a' } = {}) {
   const src = [
     APP.slice(APP.indexOf('const dirtySources = new Map()'), APP.indexOf('\n', APP.indexOf('const dirtySources = new Map()'))),
     block('window.tmsRegisterDirtySource = function', 'the registry'),
+    // TIDY_1 PM3: one source asked, and one source discarded.
+    block('window.tmsSourceDirty = function', 'one source asked'),
+    block('window.tmsDiscardSource = function', 'one source discarded'),
     line("window.tmsRegisterDirtySource('assessment'", 'the assessment registration'),
     line('let navigateConfirmed = false', 'the confirmed-navigation flag'),
     block('function dirtySourceNames(', 'dirtySourceNames'),
@@ -74,7 +77,7 @@ function load({ assessDirty = [], currentOppDetailId = 'opp-a' } = {}) {
     get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : (k in globalThis ? globalThis[k] : stub)),
   })
   // eslint-disable-next-line no-new-func
-  const out = new Function('scope', `with (scope) { return (function () { ${src}; return { navigate, leaveDiscards, dirtySourceNames, register: window.tmsRegisterDirtySource } })() }`)(scope)
+  const out = new Function('scope', `with (scope) { return (function () { ${src}; return { navigate, leaveDiscards, dirtySourceNames, register: window.tmsRegisterDirtySource, sourceDirty: window.tmsSourceDirty, discardSource: window.tmsDiscardSource } })() }`)(scope)
   return { ...out, prompts, listeners, hidden }
 }
 const unload = (g) => { const e = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true }, returnValue: undefined }; g.listeners.beforeunload(e); return e.defaultPrevented }
@@ -88,6 +91,25 @@ test('G1: a source registers, reports dirty through its own function, and unregi
   assert.deepEqual(g.dirtySourceNames(), ['term_quote'])
   off()
   assert.deepEqual(g.dirtySourceNames(), [], 'unregistered, and still asked')
+})
+
+test('PM3 (TIDY_1): one source is asked by name, and discarded through the discard IT registered', () => {
+  const g = load()
+  let dirty = true
+  const discarded = []
+  const off = g.register('term_quote', () => dirty, () => { discarded.push('term_quote'); dirty = false })
+  g.register('commercials', () => false)
+  assert.equal(g.sourceDirty('term_quote'), true)
+  assert.equal(g.sourceDirty('commercials'), false)
+  assert.equal(g.sourceDirty('nobody'), false, 'an unknown source is not dirty')
+  g.discardSource('commercials')
+  assert.deepEqual(discarded, [], 'a source that registered no discard discards nothing, and nothing else is touched')
+  g.discardSource('term_quote')
+  assert.deepEqual(discarded, ['term_quote'])
+  assert.equal(g.sourceDirty('term_quote'), false)
+  off()
+  g.discardSource('term_quote')
+  assert.deepEqual(discarded, ['term_quote'], 'an unregistered source\'s discard is gone with it')
 })
 
 test('G1: re-registering a name replaces it, and the OLD unregister does not remove the new one', RED_FIRST, () => {

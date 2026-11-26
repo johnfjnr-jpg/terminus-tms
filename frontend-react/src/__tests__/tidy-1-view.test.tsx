@@ -214,6 +214,9 @@ describe('CR2: choosing a Country sets its Region; Region stays editable', () =>
     await key(must('[data-testid="input-country"]'), 'Enter')
     expect(display('region').textContent).toBe('APAC')
     expect(dirty('region')).toBe(true)
+    // The mockup's two lines: under Region, and under the Country that moved it.
+    expect(must('[data-testid="hint-region"]').textContent).toBe('Filled from Country. You can change it.')
+    expect(must('[data-testid="hint-country"]').textContent).toBe('Region updated to APAC.')
   })
   test('Region changed by hand keeps its value until the Country changes again', async () => {
     await mount()

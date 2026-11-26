@@ -73,13 +73,18 @@ let host: HTMLElement
 let root: Root | null = null
 let patches: unknown[] = []
 let sources: Map<string, () => boolean>
+// TIDY_1 PM3: the discard each source registers beside its predicate.
+let discards: Map<string, () => void>
 let prompts: (() => void)[] = []
 async function mount(opp: TermOpp, api: (m: string, p: string, b?: unknown) => Promise<unknown>) {
-  patches = []; prompts = []; sources = new Map()
+  patches = []; prompts = []; sources = new Map(); discards = new Map()
   Object.assign(window, {
     api, getOppLoadedRevision: () => 7,
     openDiscardConfirm: (cb: () => void) => { prompts.push(cb) },
-    tmsRegisterDirtySource: (name: string, fn: () => boolean) => { sources.set(name, fn); return () => { if (sources.get(name) === fn) sources.delete(name) } },
+    tmsRegisterDirtySource: (name: string, fn: () => boolean, discard?: () => void) => {
+      sources.set(name, fn); if (discard) discards.set(name, discard)
+      return () => { if (sources.get(name) === fn) sources.delete(name) }
+    },
   })
   root?.unmount()
   document.body.innerHTML = '<div id="host"></div>'
@@ -191,6 +196,24 @@ describe('S: the strip on the Term quote tab', () => {
     await typeUnits('12')
     expect(strip()).not.toBeNull()
     expect(sources.get('term_quote')?.()).toBe(true)
+  })
+})
+
+describe('PM3: the tab registers a discard that really discards (TIDY_1)', () => {
+  test('an edit makes the source dirty; its registered discard puts the saved quote back and the guard reads clean', async () => {
+    const { api } = server()
+    await mount(opp(), api)
+    const savedBase = base()
+    await typeUnits('81')
+    expect(sources.get('term_quote')?.(), 'the edit is unsaved').toBe(true)
+    expect(strip(), 'and the strip says so').not.toBeNull()
+    expect(discards.has('term_quote'), 'the tab registered a discard').toBe(true)
+    await act(async () => { discards.get('term_quote')!() }); await settle()
+    expect((q('[data-testid="tp-units-safesight"]') as HTMLInputElement).value).toBe('80')
+    expect(base()).toBe(savedBase)
+    expect(strip()).toBeNull()
+    expect(sources.get('term_quote')?.(), 'nothing unsaved is left').toBe(false)
+    expect(patches, 'a discard writes nothing').toEqual([])
   })
 })
 
