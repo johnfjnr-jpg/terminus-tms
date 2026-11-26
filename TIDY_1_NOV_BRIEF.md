@@ -104,3 +104,30 @@ BUILD ORDER (resent; the earlier SEQUENCE may not have arrived):
 2. Captures for the mockup: the Opportunity Reference tab (Terminus Details and Customer Details, including Contract Duration) and the #opp-headline strip, at 1240 and 1920, on one term-priced and one Commercials-priced live deal. Save them as PNGs under .verify/tidy-1/mockup-inputs/ and list the paths.
 3. STOP with: migrations A, B and country_regions and their rollbacks pasted in full for my review; D2's confirmation; L's result; the capture paths. Nothing applied.
 View work (CT dropdown and custom entry, CR order, the picklist and auto-fill, HD) waits for the mockup. Do not say "ready for John's push" until I have read the final report.
+
+## The mockup approval and the view rulings (John, 2026-11-26), appended verbatim
+
+TIDY_1: mockup APPROVED (John, 2026-11-26): prototypes/tidy-1-reference.html (three artboards; written into the working tree, untracked). Check out tidy-1-term and commit it there first, alone.
+
+APPLY RECORD (for the close-out, exactly): migration A (20261126000001) applied by John without its ledger row; C's ledger row (20261126000003) recorded before C ran; John then added A's row, removed C's row, applied C, and recorded C's row. Verified: function A present, table C present, both ledger rows. B NOT applied.
+
+D2 FIRST: John reports he set "looney tunes 5 opportunity" to 60 months on its Reference tab and saved. Re-check the database. If duration is still 36, STOP: the Reference duration save does not persist, a product defect; reproduce from the click as the owner shape allows, and report before any other work.
+
+RULINGS FOR THE VIEW (build to the mockup; departures reported with a reason):
+PM1 One Pricing method switch, on the Reference tab, in Key Dates directly above Contract Duration: "Term pricing | Custom". It writes pricingMethod. Supersedes TERM_QUOTES V2 (the switch on both pricing tabs) and artboard 3 (the "Not in use" line).
+PM2 Only the active pricing tab is shown: Term pricing shows Term quote; Custom shows the Commercials tab, RENAMED "Custom pricing" everywhere it is labelled (tab, header, switch). Internal names (kind, pricingMethod values) are unchanged.
+PM3 Switching method with unsaved edits on the tab being hidden opens the existing "Discard unsaved changes?" dialogue first. Nothing is deleted on a switch: the hidden tab's saved quote and versions stay and return when switched back. The approval page's method-changed block is unchanged.
+CT  Contract Duration: on Term pricing, a dropdown of the TERMS setting, "<n> years (<m> months)", hint "Same term as the Term quote tab"; on Custom, a free months box. A term-priced duration not in TERMS shows "custom: <m> months" until chosen (artboard 3 D).
+HD  The header strip: eight figures in a 4 by 2 grid at 1240 (no orphan row), Pricing as the eighth ("Term pricing" or "Custom"). At 1920, one row if all eight fit, else 4 by 2; measured, not counted.
+CR1 Both Country fields: a type-to-filter combobox over country_regions. Names starting with the typed letters first, then names containing them. Arrow keys move, Enter picks, Escape restores (R-K). Only a listed country can be saved. A stored value not in the table shows "custom: <text>" until chosen; nothing rewrites it automatically.
+CR2 Choosing or changing a Country always sets Region to that country's region. Region stays editable afterwards and keeps its value until the Country changes again. Same for commCountry and commRegion.
+
+MIGRATION D (draft, NOT applied): seed country_regions with the full ISO 3166-1 country list, each mapped to one of the five regions, idempotent (on conflict do nothing, never overwriting an admin's change). List every borderline mapping for John's ruling, at least Egypt, Turkey, Russia, the Central Asian states and the Caucasus, with your proposed region for each. Paste it in full with its rollback.
+
+K10: the Pricing method buttons read disabled for over 10s on one run. The switch moves to Reference under PM1, so re-measure the new control from the click; if any pricing control can sit disabled while the user can click it, report it as a product finding.
+
+SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; calibration (each FIRES); probes from the click (including the method switch with unsaved edits, and the type-ahead); sweep 1240..1920 step 40; then STOP with: migration D for review, and the rollback of B rehearsed in your report as the exact begin ... rollback script for John. John applies D and B together, immediately before the gates, in a window when nobody uses the app. Then branch gate, merge --no-ff, merged gate, ls-remote, STOP with the report. Do not say "ready for John's push" until I have read it.
+
+### D2, checked from the database (2026-11-26)
+
+- **D2 is done.** "looney tunes 5 opportunity" is at revision 20 (06:48:18 UTC) with duration 60. Revision 19 (06:48:16) still read 36. The record lives in `.verify/tidy-1/d2-recheck.txt`.
