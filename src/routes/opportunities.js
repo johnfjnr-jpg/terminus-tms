@@ -17,7 +17,7 @@ import { headlineTcv, weightedValue, issuedMajor, workingVersionOf, approvedVers
 // TERM_QUOTES P6: today's term settings, read once per request, for a term record's headline.
 import { readTermParams } from '../lib/term-params.js'
 import { PRICING_METHODS, pricingLabelOf } from '../lib/pricing-method.js'
-import { readCountryRegions, unlistedCountryRefusal } from '../lib/country-regions.js'
+import { readCountryRegions, unlistedCountryRefusal, withListedSpelling } from '../lib/country-regions.js'
 import { paymentBasisText, termQuoteShapeRefusal } from '../lib/term-quote.js'
 import { WON_STAGE } from '../lib/pricing-keys.js'
 // R-L4a: the link and the scope word, imported rather than restated.
@@ -931,6 +931,9 @@ export default async function opportunitiesRoutes(app) {
       catch (err) { return reply.code(500).send({ error: err.message }) }
       const refused = unlistedCountryRefusal(countries, payload)
       if (refused) return reply.code(400).send({ error: refused })
+      // CR1a: and it is stored as the table spells it, whatever the case or
+      // accents it was sent in (John 2026-11-26).
+      Object.assign(payload, withListedSpelling(countries, payload))
     }
 
     const { data: record, error: recordErr } = await db

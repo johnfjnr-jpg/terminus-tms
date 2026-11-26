@@ -12,11 +12,11 @@
 /** The five regions. The table's check constraint holds the same five. */
 export const REGIONS = Object.freeze(['Americas', 'Europe & UK', 'Middle East', 'APAC', 'Africa'])
 
-import { typeAheadOrder } from './type-ahead.js'
+import { typeAheadOrder, foldName } from './type-ahead.js'
 
-const fold = (s) => String(s ?? '').trim().toLowerCase()
+const fold = foldName
 
-/** The row for a name, matched case-insensitively, or null. */
+/** The row for a name, matched ignoring case and accents (CR1a), or null. */
 export function findCountry(list, name) {
   const want = fold(name)
   if (!want) return null
@@ -40,6 +40,23 @@ export function regionOfCountry(list, name) {
  */
 export function matchCountries(list, query) {
   return typeAheadOrder(list, query, (r) => r.country)
+}
+
+/**
+ * CR1a (John 2026-11-26): every stored country is an exact LISTED name. A
+ * listed country sent in another case or without its accents is rewritten to
+ * the table's spelling; an unlisted one is left for the refusal to name, a
+ * blank stays a clear, and a write without a country key gains none. Returns
+ * a new object; the one it is given is not changed.
+ */
+export function withListedSpelling(list, payload) {
+  const out = { ...(payload ?? {}) }
+  for (const key of Object.keys(COUNTRY_REGION_PAIRS)) {
+    if (!(key in out) || typeof out[key] !== 'string') continue
+    const row = findCountry(list, out[key])
+    if (row) out[key] = row.country
+  }
+  return out
 }
 
 /** How a stored value not in the list reads, until somebody chooses (CR1). */

@@ -3,7 +3,7 @@
 // Enter picks the LISTED spelling, and that country's Region follows (CR2).
 //
 // Derived from the ruling, not from the component. Red first in its own
-// commit as `test.fails`; plain tests once built.
+// commit as `test.fails`; plain tests from the build commit.
 import { describe, test, expect } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -55,7 +55,7 @@ const key = async (el: HTMLElement, k: string) => {
 const options = (n: string) => [...host.querySelectorAll(`[data-field="${n}"] [role="option"]`)]
 
 describe('CR1a: the Country combobox ignores accents and case', () => {
-  test.fails('"cote" lists Côte d\'Ivoire, marked as a starts-with match', async () => {
+  test('"cote" lists Côte d\'Ivoire, marked as a starts-with match', async () => {
     await mount()
     await open('country')
     await typeIn(must('[data-testid="input-country"]') as HTMLInputElement, 'cote')
@@ -63,7 +63,7 @@ describe('CR1a: the Country combobox ignores accents and case', () => {
     expect(o.map((x) => x.textContent)).toEqual(["Côte d'Ivoire"])
     expect(o[0].className).toContain('combo-starts')
   })
-  test.fails('"curacao" and "REUNION" each list their accented country', async () => {
+  test('"curacao" and "REUNION" each list their accented country', async () => {
     await mount()
     await open('country')
     const input = must('[data-testid="input-country"]') as HTMLInputElement
@@ -72,7 +72,7 @@ describe('CR1a: the Country combobox ignores accents and case', () => {
     await typeIn(input, 'REUNION')
     expect(options('country').map((x) => x.textContent)).toEqual(['Réunion'])
   })
-  test.fails('Enter on "reunion" picks the LISTED spelling and sets its Region', async () => {
+  test('Enter on "reunion" picks the LISTED spelling and sets its Region', async () => {
     await mount()
     await open('country')
     const input = must('[data-testid="input-country"]') as HTMLInputElement
@@ -81,7 +81,7 @@ describe('CR1a: the Country combobox ignores accents and case', () => {
     expect(display('country').textContent).toBe('Réunion')
     expect(display('region').textContent).toBe('Africa')
   })
-  test.fails('the customer address Country folds the same way', async () => {
+  test('the customer address Country folds the same way', async () => {
     await mount()
     await open('commCountry')
     const input = must('[data-testid="input-commCountry"]') as HTMLInputElement

@@ -22,7 +22,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripComments } from '../lib/strip-comments.mjs'
 
-const RED = { todo: 'TIDY_1 CR1a: red first, built in the build commit' }
+// Lifted in the build commit: the tests now run as plain tests.
+const RED = {}
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const lib = (p) => import(join(ROOT, p))
 
