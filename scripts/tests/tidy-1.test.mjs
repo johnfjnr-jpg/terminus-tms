@@ -62,7 +62,7 @@ test('GP: runGate asks the preflight BEFORE any stage, and exits non-zero on a r
 const SD = await import('../../src/lib/system-defaults.js')
 const deal = (method, d, n) => ({ ...(method ? { pricingMethod: method } : {}), duration: d, factoring: { enabled: true, termMonths: n } })
 
-test('D3: R-CF2 does not refuse a term-priced deal', RED, () => {
+test('D3: R-CF2 does not refuse a term-priced deal', () => {
   assert.equal(SD.validateFactoringTermAgainstDuration(deal('term_quote', 36, 12), deal('term_quote', 12, 12)), null)
 })
 
@@ -71,7 +71,7 @@ test('D3: R-CF2 still refuses the same change on a Commercials deal, named or ab
   assert.match(SD.validateFactoringTermAgainstDuration(deal(null, 36, 12), deal(null, 12, 12)), /factoring term must be/)
 })
 
-test('D3: the recovery rule does not refuse a term-priced deal', RED, () => {
+test('D3: the recovery rule does not refuse a term-priced deal', () => {
   assert.equal(SD.validateRecoveryAgainstDuration({ pricingMethod: 'term_quote', recoveryMonths: 48, duration: 36 }), null)
 })
 

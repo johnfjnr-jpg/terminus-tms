@@ -51,6 +51,8 @@
 // unlike a recovery period, which exists only on a two-phase deal. So they are
 // deliberately NOT in CONDITIONAL_KEYS, and the test asserting that creation
 // writes exactly the unconditional keys is what holds the two lists in step.
+import { pricingMethodOf } from './pricing-method.js';
+
 export const DEFAULT_KEYS = ['targetMargin', 'warrantyPct', 'duration', 'recoveryMonths', 'factoringTermMonths', 'bidCurrency', 'proposalCurrency'];
 
 /**
@@ -321,6 +323,11 @@ export function frozenTermsSentences(frozen, labels = { duration: 'Contract dura
  * not-recorded path and blocked at the version, which is a different control.
  */
 export function validateRecoveryAgainstDuration(payload) {
+  // TIDY_1 D3 (John 2026-11-26): Commercials-priced deals only. A term-priced
+  // deal's duration is its term quote's term, and its Commercials keys price
+  // nothing while that method is in use (DESIGN_PRINCIPLES, "TIDY_1: two
+  // Commercials rules stop at the Commercials method").
+  if (pricingMethodOf(payload) === 'term_quote') return null;
   const recov = payload?.recoveryMonths;
   const dur = payload?.duration;
   if (recov === undefined || recov === null || recov === '') return null;
@@ -345,6 +352,10 @@ export function validateRecoveryAgainstDuration(payload) {
  * reported by the not-recorded path, a different control.
  */
 export function validateFactoringTermAgainstDuration(before, after) {
+  // TIDY_1 D3: Commercials-priced deals only, read from the RESULT of the save
+  // (the method it leaves the record in). The term screen's own factoring
+  // rules govern a term-priced deal.
+  if (pricingMethodOf(after) === 'term_quote') return null;
   const read = (p) => ({
     d: String(p?.duration ?? ''), n: String(p?.factoring?.termMonths ?? ''), on: p?.factoring?.enabled === true,
   });
