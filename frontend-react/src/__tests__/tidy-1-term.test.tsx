@@ -72,12 +72,12 @@ const typeUnits = async (v: string) => {
 beforeEach(() => { root?.unmount(); root = null })
 
 describe('CT1: the tab prices at the record\'s Contract Duration', () => {
-  test.fails('a stored quote opens at the duration (96), not at the term stored in it (120)', async () => {
+  test('a stored quote opens at the duration (96), not at the term stored in it (120)', async () => {
     await mount(opp({ duration: 96, termQuote: STORED }))
     expect(selectedTerm()).toEqual([96])
   })
 
-  test.fails('Save changes writes duration and a termQuote that carries no term', async () => {
+  test('Save changes writes duration and a termQuote that carries no term', async () => {
     await mount(opp({ duration: 96, termQuote: STORED }))
     await typeUnits('80')
     await act(async () => { q('[data-testid="stmt-save"]')!.click() }); await settle()
@@ -91,14 +91,14 @@ describe('CT1: the tab prices at the record\'s Contract Duration', () => {
 })
 
 describe('CT5: the hard-coded 36 no longer reaches a deal', () => {
-  test.fails('a deal with no quote yet opens at its duration (48), not 36', async () => {
+  test('a deal with no quote yet opens at its duration (48), not 36', async () => {
     await mount(opp({ duration: 48 }))
     expect(selectedTerm()).toEqual([48])
   })
 })
 
 describe('CT4: a clean tab re-seeds when the duration moves under it', () => {
-  test.fails('a Reference save of 60 shows on the clean Term quote tab', async () => {
+  test('a Reference save of 60 shows on the clean Term quote tab', async () => {
     await mount(opp({ duration: 96, termQuote: STORED }))
     expect(selectedTerm()).toEqual([96])
     await render(opp({ duration: 60, termQuote: STORED }))

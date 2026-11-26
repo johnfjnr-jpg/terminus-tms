@@ -21,7 +21,7 @@ import { shellServices } from '../shell-services'
 import { TermQuoteHost } from '../term-quote/TermQuoteTab'
 import type { TermOpp } from '../term-quote/TermQuoteTab'
 import { tqParams } from '../../../scripts/tests/fixtures/term-quote-params.mjs'
-import { termQuoteValue, whatMoved, whatMovedSentence } from '../../../src/lib/term-quote.js'
+import { termQuoteValue, whatMoved, whatMovedSentence, termQuoteWrite } from '../../../src/lib/term-quote.js'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -105,7 +105,8 @@ const typeUnits = async (v: string) => {
 const base = () => text('[data-testid="tp-p-base"]')
 const strip = () => q('[data-testid="stmt-unsaved"]')
 const opp = (over: Partial<TermOpp> = {}): TermOpp => ({ id: 'opp-1', status: 'Proposal',
-  payload: { pricingMethod: 'term_quote', termQuote: Q(80, 96) }, working_version: 'V1.1', approved_version: 'V1.0', won_version: null, ...over })
+  // TIDY_1 CT1: the record as the system now writes it, its term as duration.
+  payload: { pricingMethod: 'term_quote', ...termQuoteWrite(Q(80, 96)) }, working_version: 'V1.1', approved_version: 'V1.0', won_version: null, ...over })
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET' && !/\/restore$/.test(c.path))
 
 beforeEach(() => { root?.unmount(); root = null })
@@ -173,9 +174,12 @@ describe('S: the strip on the Term quote tab', () => {
     expect(patches).toHaveLength(1)
     const sent = patches[0] as { payload: Record<string, unknown> }
     expect(Object.keys(sent)).toEqual(['payload'])
-    expect(Object.keys(sent.payload)).toEqual(['termQuote'])
-    expect((sent.payload.termQuote as { units: Record<string, number>, termMonths: number }).units.safesight).toBe(60)
-    expect((sent.payload.termQuote as { termMonths: number }).termMonths).toBe(120)
+    // TIDY_1 CT1 supersedes "termQuote ONLY": the term is Contract Duration, so
+    // the quote and the duration are the one pricing write, and still no version.
+    expect(Object.keys(sent.payload).sort()).toEqual(['duration', 'termQuote'])
+    expect((sent.payload.termQuote as { units: Record<string, number> }).units.safesight).toBe(60)
+    expect('termMonths' in (sent.payload.termQuote as object)).toBe(false)
+    expect(sent.payload.duration).toBe(120)
     expect(writes(calls), 'Save changes took a version').toEqual([])
   })
 

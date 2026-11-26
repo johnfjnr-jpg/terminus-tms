@@ -30,6 +30,7 @@ import { api } from './api-client.mjs'
 import { freshOpportunity, tearDown, admin } from './fixtures.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { readTermState } from '../src/lib/term-params.js'
+import { termQuoteWrite } from '../src/lib/term-quote.js'
 
 const args = process.argv.slice(2)
 const TAG = args.find((a) => !a.startsWith('--')) ?? 'tqlay'
@@ -53,7 +54,7 @@ let browser
 try {
   // The record's quote and a draft, through the routes (the system's path).
   let r = await latest()
-  must({ error: (await api('PATCH', `/opportunities/${opp.oppId}`, { payload: { termQuote: QUOTE }, expected_revision: r.revision_number })).status === 200 ? null : { message: 'termQuote PATCH' } }, 'quote')
+  must({ error: (await api('PATCH', `/opportunities/${opp.oppId}`, { payload: termQuoteWrite(QUOTE), expected_revision: r.revision_number })).status === 200 ? null : { message: 'termQuote PATCH' } }, 'quote')
   r = await latest()
   const draft = (await api('POST', `/opportunities/${opp.oppId}/deal-sheet-versions`, { kind: 'term_quote', inputs: QUOTE, reason: `${TAG} draft`, expected_revision: r.revision_number })).data
 

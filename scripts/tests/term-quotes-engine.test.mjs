@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatMoney } from '../../src/lib/term-pricing.js'
 import { PRICING_METHODS, NEW_OPPORTUNITY_PRICING_METHOD, pricingMethodOf, versionKindOf, creationPricingMethod } from '../../src/lib/pricing-method.js'
-import { termQuoteValue, settingsChanged, priceTermVersion, TERM_PARAM_KEYS } from '../../src/lib/term-quote.js'
+import { termQuoteValue, settingsChanged, priceTermVersion, TERM_PARAM_KEYS, termQuoteWrite } from '../../src/lib/term-quote.js'
 import { contractValueOfCents, contractValueOf } from '../../src/lib/contract-value.js'
 import { headlineTcv, totalContractValue } from '../../src/lib/opportunity-headline.js'
 import { tqParams, TQ1_INPUTS } from './fixtures/term-quote-params.mjs'
@@ -54,7 +54,8 @@ test('TQ-1: a new term opportunity, SafeSight 60 at 120 months: headline Base TC
   assert.equal(formatMoney(v.quote.tcvNetCents), '3,414,000.00')
   assert.equal(formatMoney(v.quote.monthlyTotalCents), '28,450.00')
   assert.equal(v.tcv, 3414000)
-  const record = { pricingMethod: 'term_quote', termQuote: TQ1_INPUTS }
+  // TIDY_1 CT1: the record as the system writes it, the term as duration.
+  const record = { pricingMethod: 'term_quote', ...termQuoteWrite(TQ1_INPUTS) }
   assert.equal(headlineTcv(record, { termParams: tqParams(), catalog: { ssUnitCost: 1 } }), 3414000)
 })
 

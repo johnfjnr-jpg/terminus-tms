@@ -17,7 +17,7 @@ import { headlineTcv, weightedValue, issuedMajor, workingVersionOf, approvedVers
 // TERM_QUOTES P6: today's term settings, read once per request, for a term record's headline.
 import { readTermParams } from '../lib/term-params.js'
 import { PRICING_METHODS } from '../lib/pricing-method.js'
-import { paymentBasisText } from '../lib/term-quote.js'
+import { paymentBasisText, termQuoteShapeRefusal } from '../lib/term-quote.js'
 import { WON_STAGE } from '../lib/pricing-keys.js'
 // R-L4a: the link and the scope word, imported rather than restated.
 import { linkApprovalsToVersions, VERSION_SCOPE } from '../lib/version-approval.js'
@@ -693,6 +693,12 @@ export default async function opportunitiesRoutes(app) {
     if ('termQuote' in payload && payload.termQuote !== null
       && (typeof payload.termQuote !== 'object' || Array.isArray(payload.termQuote))) {
       return reply.code(400).send({ error: 'termQuote must be an object, or null when there is no quote' })
+    }
+    // TIDY_1 CT1: the term is Contract Duration, so a quote that carries a term
+    // of its own is refused rather than stored and silently ignored.
+    if ('termQuote' in payload) {
+      const shape = termQuoteShapeRefusal(payload.termQuote)
+      if (shape) return reply.code(400).send({ error: shape })
     }
     // Real bug found and fixed (2026-08-15), same shape and same scan as
     // PATCH /test-beds/:id: these fields had a writable key but zero

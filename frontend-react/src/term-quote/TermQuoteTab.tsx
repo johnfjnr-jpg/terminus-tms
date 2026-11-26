@@ -21,7 +21,29 @@ import type { VersionSeam } from '../versions/VersionCardHost'
 import { pricingMethodOf, PRICING_METHOD_LABELS } from '../../../src/lib/pricing-method.js'
 import { CLOSED_WON_PRICING_REFUSAL, WON_STAGE } from '../../../src/lib/pricing-keys.js'
 import { buildParams } from '../../../src/lib/term-pricing-settings.js'
-import { priceTermVersion, settingsChanged, whatMoved, whatMovedSentence, centsMoney, termQuoteValue, TERM_PRODUCTS } from '../../../src/lib/term-quote.js'
+import { priceTermVersion, settingsChanged, whatMoved, whatMovedSentence, centsMoney, termQuoteValue, TERM_PRODUCTS, recordTermQuote, termQuoteWrite } from '../../../src/lib/term-quote.js'
+
+// ── CT1 AND CT5 (TIDY_1, John 2026-11-26): THE DEAL'S ONE TERM IS ITS DURATION ─
+//
+// The record's `termQuote` stores no term; `payload.duration` is the term.
+// These two are the tab's only way between the record and the form: below,
+// `payload.termQuote` is only asked whether it is THERE, never priced or
+// seeded from directly, and no quote is written with a term in it.
+
+/** The deal's engine input from the form, exactly as the record will hold it: written, then read back, so the fee mode's term follows the term. */
+export const dealInput = (f: TermQuoteForm) => recordTermQuote(termQuoteWrite(inputFromForm(f))) as Record<string, unknown>
+
+/**
+ * The form a record opens with: its quote at its Contract Duration, or, with
+ * no quote yet, the blank form at its duration. CT5: never a hard-coded term.
+ * A BLANK duration is no term (NaN, which no ladder row matches and the engine
+ * refuses in its own words), never a default (Architecture 11).
+ */
+export function formOfRecord(payload: Record<string, unknown>): TermQuoteForm {
+  const f = formFromInput((recordTermQuote(payload) ?? undefined) as never)
+  const d = payload.duration
+  return { ...f, term: d === undefined || d === null || d === '' ? Number.NaN : Number(d) }
+}
 
 type Method = 'term_quote' | 'commercials'
 type ApiResult = { ok: boolean, status?: number, data?: unknown }
@@ -101,7 +123,7 @@ export function usePricingMethod(opp: TermOpp, patch: Patch, reload: () => void)
 export function termQuoteSeam({ form, saved, opp, patch, setForm }: {
   form: TermQuoteForm, saved: string, opp: TermOpp, patch: Patch, setForm: (f: TermQuoteForm) => void
 }): VersionSeam & { kind: 'term_quote' } {
-  const current = () => inputFromForm(form) as unknown as Record<string, unknown>
+  const current = () => dealInput(form)
   const dirty = () => JSON.stringify(current()) !== saved
   return {
     kind: 'term_quote',
@@ -110,7 +132,8 @@ export function termQuoteSeam({ form, saved, opp, patch, setForm }: {
     async freezeCurrentState() {
       const payload = current()
       if (dirty()) {
-        const r = await patch(opp.id, { payload: { termQuote: payload } })
+        // CT1: the quote without a term, and the term as Contract Duration.
+        const r = await patch(opp.id, { payload: termQuoteWrite(payload) })
         if (!r.ok) throw new Error((r.data as { error?: string } | undefined)?.error ?? 'The term quote could not be saved.')
       }
       return { payload, contractorMilestones: [], catalogRates: {} }
@@ -314,26 +337,30 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
 }) {
   const payload = opp.payload ?? {}
   const pm = usePricingMethod(opp, patch, reload)
-  const [form, setForm] = useState<TermQuoteForm>(() => formFromInput(payload.termQuote as Record<string, unknown>))
+  const [form, setForm] = useState<TermQuoteForm>(() => formOfRecord(payload))
   // What the RECORD holds. A record with no termQuote holds nothing, so the
   // screen's opening values are unsaved and Save version writes them first;
   // comparing them with themselves read "saved" and versioned a quote the
   // record never held (found by the tab's own test).
   const saved = useMemo(() => (payload.termQuote
-    ? JSON.stringify(inputFromForm(formFromInput(payload.termQuote as Record<string, unknown>))) : 'null'), [payload.termQuote])
+    ? JSON.stringify(dealInput(formOfRecord(payload))) : 'null'), [payload.termQuote, payload.duration])
+  // What the record would open as, quote or no quote: the re-seed and the
+  // strip's baseline. CT4: it moves when the DURATION moves, so a Reference
+  // save shows on a clean tab even on a record with no quote yet.
+  const seed = useMemo(() => JSON.stringify(dealInput(formOfRecord(payload))), [payload.termQuote, payload.duration])
   // A newly SAVED quote (after a version, or a reload) is taken into the
   // screen only when the screen holds no unsaved edit of its own. The host was
   // first keyed on the record's revision, so ANY reload that moved the
   // revision (a Reference save, the issue route's own revision) remounted the
   // tab from the saved quote and silently discarded typed changes; the click
   // probe found it (K8). It is keyed on the record alone now.
-  const lastSaved = useRef(saved)
+  const lastSeed = useRef(seed)
   useEffect(() => {
-    if (lastSaved.current === saved) return
-    const unsaved = JSON.stringify(inputFromForm(form)) !== lastSaved.current
-    lastSaved.current = saved
-    if (!unsaved) setForm(formFromInput(payload.termQuote as Record<string, unknown>))
-  }, [saved])
+    if (lastSeed.current === seed) return
+    const unsaved = JSON.stringify(dealInput(form)) !== lastSeed.current
+    lastSeed.current = seed
+    if (!unsaved) setForm(formOfRecord(payload))
+  }, [seed])
   // ── S: WHAT COUNTS AS AN UNSAVED EDIT (TQ_RESTORE, spec 14.9) ──────────
   //
   // The seam's `dirty` above says a record holding NO termQuote is unsaved, on
@@ -344,9 +371,9 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
   // moves the baseline at once (`savedNow`), before the reload lands.
   const shell = useShell()
   const [savedNow, setSavedNow] = useState<string | null>(null)
-  useEffect(() => { setSavedNow(null) }, [saved])
-  const opening = savedNow ?? (payload.termQuote ? saved : JSON.stringify(inputFromForm(formFromInput(undefined as never))))
-  const current = JSON.stringify(inputFromForm(form))
+  useEffect(() => { setSavedNow(null) }, [seed])
+  const opening = savedNow ?? seed
+  const current = JSON.stringify(dealInput(form))
   const edited = !pm.won && pm.method === 'term_quote' && current !== opening
   const editedRef = useRef(edited)
   editedRef.current = edited
@@ -357,8 +384,9 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
   const saveChanges = async () => {
     setStripSaving(true); setStripError(null)
     try {
-      const quote = inputFromForm(form)
-      const r = await patch(opp.id, { payload: { termQuote: quote } })
+      const quote = dealInput(form)
+      // CT1: the quote without a term, and the term as Contract Duration.
+      const r = await patch(opp.id, { payload: termQuoteWrite(quote) })
       if (!r.ok) { setStripError((r.data as { error?: string } | undefined)?.error ?? 'The term quote could not be saved.'); return }
       setSavedNow(JSON.stringify(quote))
       setRestored(null)
@@ -371,7 +399,7 @@ export function TermQuoteHost({ opp, api, patch, reload, navToken }: {
   const resetToSaved = () => {
     setStripError(null)
     setRestored(null)
-    setForm(formFromInput((savedNow ? JSON.parse(savedNow) : payload.termQuote) as Record<string, unknown>))
+    setForm(savedNow ? formFromInput(JSON.parse(savedNow) as never) : formOfRecord(payload))
   }
 
   const [versions, setVersions] = useState<DealVersion[]>([])

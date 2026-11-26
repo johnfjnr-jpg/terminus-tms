@@ -86,28 +86,28 @@ const TQ = await import('../../src/lib/term-quote.js')
 const { tqParams } = await import('./fixtures/term-quote-params.mjs')
 const QUOTE = (over = {}) => ({ units: { safesight: 80, air_quality: 0, hemir: 0 }, paymentStructure: 'opex', cpiMode: 'none', ...over })
 
-test('CT1: a record\'s quote prices at its Contract Duration, never at a term stored in the quote', RED, () => {
+test('CT1: a record\'s quote prices at its Contract Duration, never at a term stored in the quote', () => {
   const q = TQ.recordTermQuote({ pricingMethod: 'term_quote', duration: 96, termQuote: QUOTE({ termMonths: 120 }) })
   assert.equal(q.termMonths, 96)
   assert.deepEqual(q.units, QUOTE().units, 'the rest of the quote is the stored one')
 })
 
-test('CT1: no termQuote is no quote, whatever the duration', RED, () => {
+test('CT1: no termQuote is no quote, whatever the duration', () => {
   assert.equal(TQ.recordTermQuote({ pricingMethod: 'term_quote', duration: 96 }), null)
 })
 
-test('CT1: a blank duration is a quote with no term, not a default', RED, () => {
+test('CT1: a blank duration is a quote with no term, not a default', () => {
   assert.equal(TQ.recordTermQuote({ termQuote: QUOTE() }).termMonths, null)
 })
 
-test('CT1: the fee mode\'s term follows the duration; a discount carries no term', RED, () => {
+test('CT1: the fee mode\'s term follows the duration; a discount carries no term', () => {
   const fee = TQ.recordTermQuote({ duration: 60, termQuote: QUOTE({ dealAdjustment: { monthlyFee: '30000.00', termMonths: 36 } }) })
   assert.deepEqual(fee.dealAdjustment, { monthlyFee: '30000.00', termMonths: 60 })
   const disc = TQ.recordTermQuote({ duration: 60, termQuote: QUOTE({ dealAdjustment: { discountPct: '5' } }) })
   assert.deepEqual(disc.dealAdjustment, { discountPct: '5' })
 })
 
-test('CT1: a write puts the term in duration and none inside the quote, fee included', RED, () => {
+test('CT1: a write puts the term in duration and none inside the quote, fee included', () => {
   const w = TQ.termQuoteWrite(QUOTE({ termMonths: 96, dealAdjustment: { monthlyFee: '30000.00', termMonths: 96 } }))
   assert.equal(w.duration, 96)
   assert.equal('termMonths' in w.termQuote, false)
@@ -115,24 +115,24 @@ test('CT1: a write puts the term in duration and none inside the quote, fee incl
   assert.deepEqual(w.termQuote.units, QUOTE().units)
 })
 
-test('CT1: write then read returns the input', RED, () => {
+test('CT1: write then read returns the input', () => {
   const input = QUOTE({ termMonths: 84, dealAdjustment: { monthlyFee: '1.00', termMonths: 84 } })
   const w = TQ.termQuoteWrite(input)
   assert.deepEqual(TQ.recordTermQuote({ duration: w.duration, termQuote: w.termQuote }), input)
 })
 
-test('CT1: the server refuses a termQuote that carries a term of its own, and accepts one without', RED, () => {
+test('CT1: the server refuses a termQuote that carries a term of its own, and accepts one without', () => {
   assert.match(TQ.termQuoteShapeRefusal(QUOTE({ termMonths: 60 })) ?? '', /Contract Duration/)
   assert.match(TQ.termQuoteShapeRefusal(QUOTE({ dealAdjustment: { monthlyFee: '1.00', termMonths: 60 } })) ?? '', /Contract Duration/)
   assert.equal(TQ.termQuoteShapeRefusal(QUOTE()), null)
   assert.equal(TQ.termQuoteShapeRefusal(null), null, 'null is "no quote", which the route already allows')
 })
 
-test('CT1: the PATCH route asks that refusal', RED, () => {
+test('CT1: the PATCH route asks that refusal', () => {
   assert.match(js('src/routes/opportunities.js'), /termQuoteShapeRefusal\(payload\.termQuote\)/)
 })
 
-test('CT1: the headline prices a term deal at its duration', RED, async () => {
+test('CT1: the headline prices a term deal at its duration', async () => {
   const { headlineTcv } = await import('../../src/lib/opportunity-headline.js')
   const params = tqParams()
   const at96 = TQ.termQuoteValue(QUOTE({ termMonths: 96 }), params).tcv
@@ -141,7 +141,7 @@ test('CT1: the headline prices a term deal at its duration', RED, async () => {
   assert.equal(headlineTcv({ pricingMethod: 'term_quote', duration: 96, termQuote: QUOTE({ termMonths: 120 }) }, { termParams: params }), at96)
 })
 
-test('CT1: a duration change moves a term record off its version, and the same duration does not', RED, async () => {
+test('CT1: a duration change moves a term record off its version, and the same duration does not', async () => {
   const { pricingChanged } = await import('../../src/lib/version-pricing.js')
   const version = { kind: 'term_quote', inputs: QUOTE({ termMonths: 96 }) }
   assert.equal(pricingChanged(version, { pricingMethod: 'term_quote', duration: 96, termQuote: QUOTE({ termMonths: 120 }) }).changed, false)

@@ -15,6 +15,7 @@ import type { TermOpp } from '../term-quote/TermQuoteTab'
 import { TermAskBlock, WhatChangedBlock, MethodChangedBlock } from '../approval-term'
 import { tqParams, TQ1_INPUTS } from '../../../scripts/tests/fixtures/term-quote-params.mjs'
 import { CLOSED_WON_PRICING_REFUSAL } from '../../../src/lib/pricing-keys.js'
+import { termQuoteWrite } from '../../../src/lib/term-quote.js'
 
 // jsdom has no ResizeObserver (the screen's fitted figures use one) and does
 // not declare the act environment; both are this test's to supply.
@@ -73,7 +74,8 @@ function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
 const click = async (el: HTMLElement | null) => { await act(async () => { el!.click() }); for (let i = 0; i < 3; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)) }) }
 
 const termOpp = (over: Partial<TermOpp> = {}): TermOpp => ({
-  id: 'opp-1', status: 'Proposal', payload: { pricingMethod: 'term_quote', termQuote: TQ1_INPUTS },
+  // TIDY_1 CT1: the record as the system now writes it, its term as duration.
+  id: 'opp-1', status: 'Proposal', payload: { pricingMethod: 'term_quote', ...termQuoteWrite(TQ1_INPUTS) },
   working_version: 'V0.2', approved_version: null, won_version: null, ...over,
 })
 

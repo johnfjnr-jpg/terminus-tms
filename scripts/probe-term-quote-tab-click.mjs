@@ -29,7 +29,7 @@ import { api } from './api-client.mjs'
 import { freshOpportunity, tearDown, admin } from './fixtures.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { readTermState } from '../src/lib/term-params.js'
-import { termQuoteValue, cashFlowCard, whatMoved, whatMovedSentence, centsMoney } from '../src/lib/term-quote.js'
+import { termQuoteValue, cashFlowCard, whatMoved, whatMovedSentence, centsMoney, recordTermQuote } from '../src/lib/term-quote.js'
 import { CLOSED_WON_PRICING_REFUSAL } from '../src/lib/pricing-keys.js'
 
 const TAG = process.argv[2] ?? 'tqclick'
@@ -296,11 +296,12 @@ try {
   const latest = await recordPayload()
   const fixtureDraft = must(await db.rpc('insert_deal_sheet_version', {
     p_record_id: opp.oppId, p_expected_revision: latest.revision_number, p_reason: `${TAG} FIXTURE draft, stored snapshot differs from today's`,
-    p_inputs: latest.payload.termQuote, p_rates: { params: stored, fixture: TAG }, p_sections: [], p_batch_id: null,
+    // TIDY_1 CT1: a version's inputs are the ENGINE input, the record's quote at its duration.
+    p_inputs: recordTermQuote(latest.payload), p_rates: { params: stored, fixture: TAG }, p_sections: [], p_batch_id: null,
     p_created_by: session.user.id, p_created_by_email: null, p_kind: 'term_quote',
   }), 'fixture draft')
-  const savedTcv = termQuoteValue(latest.payload.termQuote, stored).tcv
-  const todayTcv = termQuoteValue(latest.payload.termQuote, today.params).tcv
+  const savedTcv = termQuoteValue(recordTermQuote(latest.payload), stored).tcv
+  const todayTcv = termQuoteValue(recordTermQuote(latest.payload), today.params).tcv
   const diff = Math.round((todayTcv - savedTcv) * 100)
   await open(); await tab('term')
   const banner = await sleepless(page, () => !!document.querySelector('#opp-tab-term [data-testid="tq-reopened"]'))

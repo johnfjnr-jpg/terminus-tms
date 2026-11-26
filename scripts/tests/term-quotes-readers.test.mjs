@@ -17,6 +17,7 @@ import { buildApprovalPage, buildFrozenFigures, withFrozenFigures } from '../../
 import { sendWriteError } from '../../src/lib/write-errors.js'
 import { readCode } from '../lib/strip-comments.mjs'
 import { tqParams, TQ1_INPUTS } from './fixtures/term-quote-params.mjs'
+import { termQuoteWrite } from '../../src/lib/term-quote.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
 
@@ -26,7 +27,10 @@ const COMM_INPUTS = { ssNew: 10, targetMargin: 30, duration: 36 }
 // A record and its versions, built the way the system produces them: a term
 // record carries pricingMethod and termQuote; a Commercials record carries
 // neither (W: an absent pricingMethod reads as Commercials).
-const termRecord = (termQuote = TQ1_INPUTS) => ({ pricingMethod: 'term_quote', termQuote, name: 'x' })
+// TIDY_1 CT1: a term record is built the way the system now WRITES one (the
+// quote with no term, the term as Contract Duration), not hand-shaped
+// (Verification 47). A quote's term is its engine input; the record's is duration.
+const termRecord = (input = TQ1_INPUTS) => ({ pricingMethod: 'term_quote', ...termQuoteWrite(input), name: 'x' })
 const commRecord = (over = {}) => ({ ...COMM_INPUTS, name: 'x', ...over })
 const termVersion = (over = {}) => ({
   id: 'v-term', kind: 'term_quote', status: 'issued', major: 2, minor: 0, revision_number: 4,
@@ -158,9 +162,13 @@ test('COMMERCIALS_OWNED_KEYS is renamed PRICING_OWNED_KEYS, and carries termQuot
 test('Closed Won refuses a change to termQuote or pricingMethod, and nothing else new', () => {
   const won = 'Closed Won'
   const was = termRecord()
-  assert.equal(PRICING_KEYS.closedWonPricingRefusal(won, was, { termQuote: { ...TQ1_INPUTS, termMonths: 60 } }), PRICING_KEYS.CLOSED_WON_PRICING_REFUSAL)
+  // TIDY_1 CT1: a quote stores no term, so a term change is a DURATION change,
+  // and resending the quote unchanged is resending the stored (term-free) shape.
+  const changedUnits = termQuoteWrite({ ...TQ1_INPUTS, units: { safesight: 61 } }).termQuote
+  assert.equal(PRICING_KEYS.closedWonPricingRefusal(won, was, { termQuote: changedUnits }), PRICING_KEYS.CLOSED_WON_PRICING_REFUSAL)
+  assert.equal(PRICING_KEYS.closedWonPricingRefusal(won, was, { duration: 60 }), PRICING_KEYS.CLOSED_WON_PRICING_REFUSAL, 'a term change is a duration change')
   assert.equal(PRICING_KEYS.closedWonPricingRefusal(won, was, { pricingMethod: 'commercials' }), PRICING_KEYS.CLOSED_WON_PRICING_REFUSAL)
-  assert.equal(PRICING_KEYS.closedWonPricingRefusal(won, was, { termQuote: TQ1_INPUTS }), null, 'resent unchanged is not an edit')
+  assert.equal(PRICING_KEYS.closedWonPricingRefusal(won, was, { termQuote: was.termQuote }), null, 'resent unchanged is not an edit')
   assert.equal(PRICING_KEYS.closedWonPricingRefusal('Proposal', was, { pricingMethod: 'commercials' }), null)
 })
 
