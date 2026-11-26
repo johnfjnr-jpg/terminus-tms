@@ -24,21 +24,21 @@ const count = (hay, needle) => hay.split(needle).length - 1
 
 // ── GP: the gate refuses to start without a usable browser ───────────────
 
-test('GP: an unset PUPPETEER_PATH is refused, naming the variable', RED, async () => {
+test('GP: an unset PUPPETEER_PATH is refused, naming the variable', async () => {
   const { browserPreflight } = await import('../lib/browser-preflight.mjs')
   const r = browserPreflight({})
   assert.equal(r.ok, false)
   assert.match(r.why, /PUPPETEER_PATH is not set/)
 })
 
-test('GP: a PUPPETEER_PATH that does not load is refused, by the functional check', RED, async () => {
+test('GP: a PUPPETEER_PATH that does not load is refused, by the functional check', async () => {
   const { browserPreflight } = await import('../lib/browser-preflight.mjs')
   const r = browserPreflight({ PATH: process.env.PATH, PUPPETEER_PATH: '/nonexistent/tidy-1-gp' })
   assert.equal(r.ok, false)
   assert.match(r.why, /check-browser-usable/)
 })
 
-test('GP: a usable PUPPETEER_PATH passes (the other direction)', RED, async (t) => {
+test('GP: a usable PUPPETEER_PATH passes (the other direction)', async (t) => {
   const { SCRATCH_PUPPETEER } = await import('../lib/puppeteer.mjs')
   const dir = process.env.PUPPETEER_PATH ?? SCRATCH_PUPPETEER
   if (!existsSync(`${dir}/package.json`)) { t.skip(`no browser installed at ${dir}, so the passing direction cannot be shown here`); return }
@@ -47,7 +47,7 @@ test('GP: a usable PUPPETEER_PATH passes (the other direction)', RED, async (t) 
   assert.equal(r.ok, true, r.why)
 })
 
-test('GP: runGate asks the preflight BEFORE any stage, and exits non-zero on a refusal', RED, () => {
+test('GP: runGate asks the preflight BEFORE any stage, and exits non-zero on a refusal', () => {
   const code = js('scripts/verify-all.mjs')
   const body = code.slice(code.indexOf('function runGate() {'))
   const at = body.indexOf('browserPreflight(')

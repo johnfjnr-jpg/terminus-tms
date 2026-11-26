@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { gateVerdict, skipsInside } from './lib/gate-verdict.mjs'
 import { stageEcho } from './lib/stage-echo.mjs'
 import { scratchRecipe } from './lib/puppeteer.mjs'
+import { browserPreflight } from './lib/browser-preflight.mjs'
 
 // ── THE GATE RUNS WHEN IT IS EXECUTED, NEVER WHEN IT IS IMPORTED. G4 ─────
 //
@@ -632,6 +633,15 @@ export const STAGES = [
 // and that is measured here and reported at the boundary.
 
 function runGate() {
+  // GP (TIDY_1, John 2026-11-26): no usable browser, no gate. Asked BEFORE any
+  // stage, so a run that could never be green costs seconds, not minutes, and
+  // creates no fixtures. See scripts/lib/browser-preflight.mjs.
+  const browser = browserPreflight(process.env)
+  if (!browser.ok) {
+    console.error(`GATE NOT STARTED: ${browser.why}`)
+    process.exit(2)
+  }
+
   if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true })
 
   const transcript = []
