@@ -16,6 +16,11 @@
 //   K8  the what-changed table after a second term version (D4, CF3)
 //   K9  factoring on: the tab's cash flow equals the standalone screen's (CF1)
 //   K10 the method switch, both ways (V2)
+//   K10b a quick round trip, Custom then straight back inside the old 2.5s
+//        window: two PATCHes, and from each acceptance on the switch, the tab
+//        and the header agree with the database at every 100ms sample
+//   K10c a refused write (injected by interception, the page's own request
+//        refused 400): the display stays on the old method, enabled, with the error
 //   K11 the reopened-draft banner, from a TAGGED FIXTURE draft whose stored
 //       snapshot differs from today's, seeded by the service role (V4)
 //   K12 the Closed Won lock (V6)
@@ -78,9 +83,10 @@ try {
   const patches = []
   page.on('response', async (r) => {
     if (r.request().method() !== 'PATCH' || !r.url().includes(`/opportunities/${opp.oppId}`)) return
+    const at = Date.now()
     let body = null
     try { body = await r.json() } catch { /* not json */ }
-    patches.push({ status: r.status(), body: JSON.stringify(body?.error ?? body?.payload?.pricingMethod ?? '').slice(0, 160), sent: r.request().postData()?.slice(0, 120) })
+    patches.push({ at, status: r.status(), pm: body?.payload?.pricingMethod ?? null, body: JSON.stringify(body?.error ?? body?.payload?.pricingMethod ?? '').slice(0, 160), sent: r.request().postData()?.slice(0, 120) })
   })
   // F5_TEARDOWN_SCALE ruling K1 (2026-11-25): every /api request the page has
   // in flight, so a click that sends nothing can be read against what the
@@ -372,6 +378,122 @@ try {
   console.log(`  K10 timing: the switch was live again ${liveBack}ms after the click back to Term pricing`)
   check('K10: and back to Term pricing from the same switch; Term quote is shown again', m === 'term_quote' && backShown, `${m} ${backShown}`)
   check('K10: live again within 10s of that click too', liveBack !== null && liveBack < 10000, `${liveBack}ms`)
+
+  // ── K10b and K10c: what the screen shows after a method write (John's ruling
+  // on the switch finding, TIDY_1 close, 2026-11-27). The shown method is the
+  // value the record's own ACCEPTED write returned (Architecture 13), on the
+  // switch, the pricing tab and the header's Pricing cell alike.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
+  // One sample of the three displays, the switch's state and its error line.
+  // Each display is read as a method, so the three compare to the database's
+  // own value; anything else reads as itself and agrees with nothing.
+  const shownState = () => {
+    const pressed = ['term_quote', 'commercials'].filter((k) => document.querySelector(`#ref-root [data-testid="pm-${k}"]`)?.getAttribute('aria-pressed') === 'true')
+    const vis = (k) => { const b = document.querySelector(`#opp-detail-tabs [data-opp-tab="${k}"]`); return !!b && !b.hidden && getComputedStyle(b).display !== 'none' }
+    const tab = vis('term') && !vis('commercial') ? 'term_quote' : vis('commercial') && !vis('term') ? 'commercials' : `term ${vis('term')}, commercial ${vis('commercial')}`
+    const fig = [...document.querySelectorAll('#opp-headline .ohl-figure')].find((f) => f.querySelector('.ohl-label')?.textContent.trim() === 'Pricing')
+    const hv = fig?.querySelector('.ohl-value')?.textContent.trim() ?? null
+    const header = hv === 'Term pricing' ? 'term_quote' : hv === 'Custom' ? 'commercials' : `header ${hv}`
+    const sw = pressed.length === 1 ? pressed[0] : `pressed [${pressed.join(',')}]`
+    const enabled = ['term_quote', 'commercials'].every((k) => document.querySelector(`#ref-root [data-testid="pm-${k}"]`)?.disabled === false)
+    const err = document.querySelector('#ref-root [data-testid="pm-error"]')?.textContent.trim() ?? null
+    return { sw, tab, header, enabled, err }
+  }
+  const agrees = (s, m) => s.sw === m && s.tab === m && s.header === m
+  // A screen loop every 100ms, and a database loop as fast as a read allows,
+  // each sample stamped on this process's clock, so the response timestamps
+  // in `patches` mark the acceptances on the same clock.
+  const sampleBoth = () => {
+    const screen = [], dbs = []
+    let on = true
+    const a = (async () => { while (on) { const t = Date.now(); screen.push({ t, ...(await page.evaluate(shownState)) }); await sleep(100 - (Date.now() - t)) } })()
+    const b = (async () => { while (on) { const t = Date.now(); const pm = (await recordPayload()).payload?.pricingMethod ?? null; dbs.push({ t, pm }); await sleep(100 - (Date.now() - t)) } })()
+    return { screen, dbs, stop: async () => { on = false; await Promise.all([a, b]) } }
+  }
+  const liveSel = (sel) => page.waitForFunction(liveState, { timeout: 10000, polling: 20 }, sel, true).then(() => true, () => false)
+
+  // ── K10b: the quick round trip ──
+  section('K10b')
+  const rtStart = (await recordPayload()).payload?.pricingMethod
+  await liveSel('#ref-root [data-testid="pm-commercials"]')
+  const pRt = patches.length
+  const rtS = sampleBoth()
+  const c1 = Date.now()
+  await page.click('#ref-root [data-testid="pm-commercials"]')
+  // Straight back: the moment the other option will take a click.
+  const back = await liveSel('#ref-root [data-testid="pm-term_quote"]')
+  // One sample in the gap between the first acceptance and the second click,
+  // so the first window cannot be empty.
+  rtS.screen.push({ t: Date.now(), ...(await page.evaluate(shownState)) })
+  const c2 = Date.now()
+  if (back) await page.click('#ref-root [data-testid="pm-term_quote"]')
+  await sleep(6000)
+  await rtS.stop()
+  const rtPatches = patches.slice(pRt).filter((p) => (p.sent ?? '').includes('pricingMethod'))
+  const rtEnd = (await recordPayload()).payload?.pricingMethod
+  console.log(`READ  K10b: second click ${c2 - c1}ms after the first; PATCHes ${JSON.stringify(rtPatches.map((p) => ({ ms: p.at - c1, status: p.status, pm: p.pm })))}`)
+  check('K10b: starting on Term pricing, Custom then straight back inside the old 2.5s window', rtStart === 'term_quote' && back && c2 - c1 < 2500, `${rtStart}; back ${back}; ${c2 - c1}ms`)
+  check('K10b: two PATCHes, commercials then term_quote, both accepted; stored ends term_quote',
+    rtPatches.length === 2 && rtPatches[0].pm === 'commercials' && rtPatches[1].pm === 'term_quote' && rtPatches.every((p) => p.status === 200) && rtEnd === 'term_quote',
+    `${JSON.stringify(rtPatches.map((p) => [p.status, p.pm]))}; stored ${rtEnd}`)
+  const windows = rtPatches.length === 2
+    ? [{ m: 'commercials', from: rtPatches[0].at, to: c2 }, { m: 'term_quote', from: rtPatches[1].at, to: Infinity }]
+    : rtPatches.length === 1 ? [{ m: rtPatches[0].pm, from: rtPatches[0].at, to: Infinity }] : []
+  for (const [i, w] of windows.entries()) {
+    const sIn = rtS.screen.filter((s) => s.t >= w.from && s.t < w.to)
+    const dIn = rtS.dbs.filter((d) => d.t >= w.from && d.t < w.to)
+    const badS = sIn.filter((s) => !agrees(s, w.m) || s.err)
+    const badD = dIn.filter((d) => d.pm !== w.m)
+    check(`K10b: from acceptance ${i + 1} on (${w.m}), the switch, the tab and the header agree with the database at every 100ms sample`,
+      sIn.length > 0 && dIn.length + (i === 0 ? 1 : 0) > 0 && !badS.length && !badD.length,
+      `${sIn.length} screen and ${dIn.length} database samples; disagreeing screen ${JSON.stringify(badS.slice(0, 3).map((s) => ({ ms: s.t - c1, sw: s.sw, tab: s.tab, header: s.header, err: s.err })))}; disagreeing database ${JSON.stringify(badD.slice(0, 3).map((d) => ({ ms: d.t - c1, pm: d.pm })))}`)
+  }
+
+  // ── K10c: a refused write ──
+  section('K10c')
+  // THE INJECTION: request interception answers the page's own pricingMethod
+  // PATCH with a 400 and a sentence of its own, so the refusal reaches the
+  // product exactly as the route's would, and nothing on disk is touched. It
+  // FIRES only if that request is seen and refused, which is asserted, and the
+  // database must not move.
+  const INJECTED = 'INJECTED refusal (K10c): the pricing method was not changed.'
+  const rejBefore = await recordPayload()
+  await liveSel('#ref-root [data-testid="pm-commercials"]')
+  // Its precondition, named: a run that starts anywhere else cannot test a
+  // refusal of the switch to Custom (Verification 14, the wrong reason).
+  const rejStartShown = await page.evaluate(shownState)
+  check('K10c start: on Term pricing, stored and shown', rejBefore.payload?.pricingMethod === 'term_quote' && agrees(rejStartShown, 'term_quote'), `${rejBefore.payload?.pricingMethod} ${JSON.stringify(rejStartShown)}`)
+  let injected = 0
+  const onReq = (q) => {
+    if (q.method() === 'PATCH' && q.url().includes(`/opportunities/${opp.oppId}`) && (q.postData() ?? '').includes('pricingMethod') && injected === 0) {
+      injected++
+      void q.respond({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: INJECTED }) })
+      return
+    }
+    void q.continue()
+  }
+  await page.setRequestInterception(true)
+  page.on('request', onReq)
+  const pRej = patches.length
+  const rejS = sampleBoth()
+  const c3 = Date.now()
+  await page.click('#ref-root [data-testid="pm-commercials"]')
+  const errShown = await sleepless(page, (t) => document.querySelector('#ref-root [data-testid="pm-error"]')?.textContent.trim() === t, INJECTED, 10000)
+  await sleep(4000)
+  await rejS.stop()
+  page.off('request', onReq)
+  await page.setRequestInterception(false)
+  const rejAfter = await recordPayload()
+  const rejPatches = patches.slice(pRej)
+  const after = rejS.screen.filter((s) => s.t >= c3)
+  const lastS = after.at(-1)
+  check('K10c: the injection FIRED: the click\'s PATCH was seen and refused 400, and the database did not move',
+    injected === 1 && rejPatches.length === 1 && rejPatches[0].status === 400 && rejAfter.revision_number === rejBefore.revision_number && rejAfter.payload?.pricingMethod === 'term_quote',
+    `injected ${injected}; PATCHes ${JSON.stringify(rejPatches.map((p) => [p.status, p.body]))}; revision ${rejBefore.revision_number} -> ${rejAfter.revision_number}; stored ${rejAfter.payload?.pricingMethod}`)
+  check('K10c: the switch, the tab and the header stay on Term pricing at every 100ms sample',
+    after.length > 0 && after.every((s) => agrees(s, 'term_quote')),
+    `${after.length} samples; off ${JSON.stringify(after.filter((s) => !agrees(s, 'term_quote')).slice(0, 3).map((s) => ({ ms: s.t - c3, sw: s.sw, tab: s.tab, header: s.header })))}`)
+  check('K10c: the switch enables again, with the refusal\'s own sentence shown', errShown && !!lastS?.enabled && lastS?.err === INJECTED, JSON.stringify(lastS))
 
   // ── K11: the TAGGED FIXTURE draft, seeded by the service role ──
   section('K11')
