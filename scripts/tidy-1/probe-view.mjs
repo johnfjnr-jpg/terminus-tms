@@ -279,7 +279,17 @@ try {
   await page.keyboard.press('Backspace'); await page.keyboard.type('ic')
   await sleepless(page, () => document.querySelectorAll('#ref-root [data-field="country"] [role="option"]').length > 0, null, 5000)
   const ic = await page.$$eval('#ref-root [data-field="country"] [role="option"]', (o) => o.map((x) => x.textContent))
-  check('S5 CR1: Country is a combobox; typing "ic" filters to Iceland', role === 'combobox' && JSON.stringify(ic) === JSON.stringify(['Iceland']), JSON.stringify(ic))
+  // CR1's order, stated from the ruling and the table rather than from
+  // typeAheadOrder: names STARTING with "ic" first (only Iceland in the 249),
+  // then every other name CONTAINING it, alphabetical, and nothing else. The
+  // expectation before D was ['Iceland'] alone, true only of the short table.
+  const icNames = (list.data ?? []).map((r) => r.country)
+  const icStarts = icNames.filter((n) => n.toLowerCase().startsWith('ic'))
+  const icContains = icNames.filter((n) => !n.toLowerCase().startsWith('ic') && n.toLowerCase().includes('ic'))
+  const alpha = (xs) => [...xs].sort((a, b) => a.localeCompare(b, 'en'))
+  check('S5 CR1: Country is a combobox; typing "ic" lists Iceland first (the one name starting "ic"), then every name containing "ic", alphabetical',
+    role === 'combobox' && JSON.stringify(icStarts) === JSON.stringify(['Iceland']) && icContains.length > 0
+    && JSON.stringify(ic) === JSON.stringify([...icStarts, ...alpha(icContains)]), JSON.stringify(ic))
   await page.keyboard.press('Enter')
   await sleepless(page, () => document.querySelector('#ref-root [data-testid="display-country"]')?.textContent.trim() === 'Iceland', null, 5000)
   check('S5 CR2: Enter picks Iceland and Region becomes Europe & UK, with the hints',
