@@ -106,12 +106,21 @@ try {
   const geo = await page.evaluate(() => {
     const grid = document.getElementById('opp-headline'), note = document.querySelector('[data-testid="opp-headline-note"]')
     const tops = [...grid.children].map((c) => Math.round(c.getBoundingClientRect().top))
-    return { inGrid: grid.contains(note), visible: !!note && note.offsetParent !== null, cells: tops.length,
-      oneRow: tops.length > 1 && new Set(tops).size === 1,
+    const perRow = [...new Set(tops)].sort((a, b) => a - b).map((t) => tops.filter((x) => x === t).length)
+    // A text sits on one line when a range over it has one line top.
+    const lines = (el) => { if (!el) return 0; const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size }
+    const eachOnOneLine = [...grid.children].every((c) => lines(c.querySelector('.ohl-label')) === 1 && lines(c.querySelector('.ohl-value')) <= 1)
+    return { inGrid: grid.contains(note), visible: !!note && note.offsetParent !== null, cells: tops.length, perRow, eachOnOneLine,
       gap: Math.round(note.getBoundingClientRect().top - grid.getBoundingClientRect().bottom) }
   })
   check('(e) the note is visible, OUTSIDE the grid, directly below it', geo.visible && !geo.inGrid && geo.gap >= 0 && geo.gap < 24, JSON.stringify(geo))
-  check('(e) and the headline figures share ONE row', geo.oneRow, JSON.stringify(geo))
+  // TIDY_1 HD's ruled shape, which superseded "one row" (the note's first
+  // build had wrapped it): eight figures, four by two, or one row of eight
+  // only where all eight sit on one line each. Never an orphan row. Measured
+  // 4 by 2 at 1240, 1440 and 1920 at the TIDY_1 close.
+  const shape = JSON.stringify(geo.perRow)
+  check('(e) and the headline is HD\'s ruled shape: four by two, or one row of eight that all fit, no orphan row',
+    geo.cells === 8 && (shape === '[4,4]' || (shape === '[8]' && geo.eachOnOneLine)), JSON.stringify(geo))
   await page.evaluate(() => document.querySelector('[data-opp-tab="commercial"]')?.click())
   // Counterfactual: the input carries the stored 10 only once the panel has
   // mounted and hydrated.
