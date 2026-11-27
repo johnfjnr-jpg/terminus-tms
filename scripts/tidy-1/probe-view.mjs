@@ -396,6 +396,21 @@ try {
     check('S6b CR1a: typing "curacao" from the click lists Curaçao', JSON.stringify(cur) === JSON.stringify(['Curaçao']), JSON.stringify(cur))
     await page.keyboard.press('Escape')
     await sleepless(page, () => document.querySelector('#ref-root [data-testid="display-commCountry"]')?.textContent.trim() === 'Iceland', null, 5000)
+    // The SERVED bundle folds accents (the close's fix 1: the bundle had not
+    // been rebuilt after CR1a, so source tests passed and the screen did not).
+    // "Sao", no accent, from the click: São Tomé and Príncipe is offered first,
+    // and every option offered contains "sao" once its accents are dropped.
+    await page.click('#ref-root [data-testid="display-commCountry"]')
+    await page.waitForSelector('#ref-root [data-testid="input-commCountry"]', { visible: true, timeout: 10000 })
+    await page.$eval('#ref-root [data-testid="input-commCountry"]', (e) => e.select())
+    await page.keyboard.press('Backspace'); await page.keyboard.type('Sao')
+    await sleepless(page, () => document.querySelectorAll('#ref-root [data-field="commCountry"] [role="option"], #ref-root [data-field="commCountry"] .combo-empty').length > 0, null, 5000)
+    const sao = await page.$$eval('#ref-root [data-field="commCountry"] [role="option"]', (o) => o.map((x) => x.textContent))
+    const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    check('S6b CR1a: typing "Sao" from the click offers São Tomé and Príncipe first, on the served bundle',
+      sao[0] === 'São Tomé and Príncipe' && sao.every((n) => plain(n).includes('sao')), JSON.stringify(sao))
+    await page.keyboard.press('Escape')
+    await sleepless(page, () => document.querySelector('#ref-root [data-testid="display-commCountry"]')?.textContent.trim() === 'Iceland', null, 5000)
   }
 
   // ── S7: the Commercials-priced deal with a stored custom country ────────
