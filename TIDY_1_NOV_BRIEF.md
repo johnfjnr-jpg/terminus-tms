@@ -182,3 +182,25 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 > Then a fresh full branch gate. If green: merge --no-ff into main, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
 >
 > Do not run git push. Pushes are John's alone.
+
+## Ruling on the switch finding (John, 2026-11-27), appended verbatim
+
+> TIDY_1: ruling on the switch finding (2026-11-27). Option A, as a PM1 fix inside this round.
+>
+> The rule: the pricing method shown is the value the record's own ACCEPTED write returned (Architecture 13), not the stale loaded value.
+> 1. On click: the switch disables at once. On the accepted write: the switch, the pricing tab (Term quote | Custom pricing) and the header's Pricing cell all show the returned pricingMethod from ONE shared source, and the switch enables. The handler compares against that value.
+> 2. On a rejected write: the display stays on the old method, the switch enables, the error shows. Nothing else changes.
+> 3. The later reload must not flip the display back. If the reload disagrees with the accepted value, report it; do not hide it.
+> 4. The leave guard on a method switch with unsaved edits is unchanged (K10's dialogue step stays).
+>
+> Tests, failing first in their own commit:
+> - K10 as it stands (the timed click is honoured: one PATCH, stored and shown agree).
+> - A quick round trip: Custom then straight back to Term inside the old 2.5s window. Two PATCHes, stored ends term_quote, and from each acceptance on, the switch, tab and header all agree with the database at every 100ms sample.
+> - Rejection: inject a refused write on a temp copy; the display stays on the old method, enabled, with the error. The injection must FIRE.
+> - Re-run measure-switch.txt and report the new table in both directions.
+>
+> Queue (do not fix this round): the 2.5s reload after a method switch, cause unknown; scripts/opex-layout/probe-live.mjs still shows 2 failures and a page-load timeout at 1240 (hand-run only, not the tab).
+>
+> Then, as already set: K10 green, CURRENT_STATE as the last commit, a fresh full branch gate. If green: merge --no-ff, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
+>
+> Do not run git push. Pushes are John's alone.
