@@ -307,6 +307,45 @@ try {
   // click: how long the switch sits disabled after it is pressed.
   await open(); await tab('reference')
   const switchLive = (s) => { const e = document.querySelector(s); return !!e && !e.disabled }
+  // K10 STARTS CLEAN (John, the TIDY_1 close, 2026-11-27). K9 leaves the Term
+  // quote tab with unsaved edits (factoring on, a rate typed), so a click on
+  // Custom here opens "Discard unsaved changes?" first: measured at the close,
+  // closed before the click and open 2ms after it, and the gate's 45,601ms
+  // was time spent behind it. So the first click is that dialogue's, and its
+  // Discard throws K9's edits away (not a reload); the switch then goes back
+  // to Term pricing with nothing unsaved, and K10's timings below are from a
+  // click on a clean tab.
+  const dlgOpen = () => { const d = document.getElementById('discard-confirm-modal'); return !!d && !d.classList.contains('hidden') && getComputedStyle(d).display !== 'none' }
+  const savedBefore = (await recordPayload()).payload?.termQuote ?? null
+  const dlgBefore = await page.evaluate(dlgOpen)
+  const clickedDirty = await clickWhenLive('#ref-root [data-testid="pm-commercials"]', 'K10 start, over K9\'s edits')
+  const tD = Date.now()
+  const dlgMs = clickedDirty ? await page.waitForFunction(dlgOpen, { timeout: 5000 }).then(() => Date.now() - tD, () => null) : null
+  const dlgHeading = await page.$eval('#discard-confirm-heading', (e) => e.textContent.trim()).catch(() => null)
+  check('K10 start: over K9\'s unsaved edits, the click on Custom opens "Discard unsaved changes?" (closed before the click, open after it)',
+    !dlgBefore && dlgMs !== null && dlgHeading === 'Discard unsaved changes?', JSON.stringify({ dlgBefore, dlgMs, dlgHeading }))
+  await page.click('#discard-confirm-discard')
+  let mStart = null
+  for (let i = 0; i < 40; i++) { mStart = (await recordPayload()).payload?.pricingMethod; if (mStart === 'commercials') break; await new Promise((r) => setTimeout(r, 500)) }
+  const dlgGone = await sleepless(page, () => { const d = document.getElementById('discard-confirm-modal'); return !!d && d.classList.contains('hidden') }, null, 10000)
+  const savedAfter = (await recordPayload()).payload?.termQuote ?? null
+  check('K10 start: Discard closes it and the switch lands (pricingMethod commercials); the saved term quote is unchanged, so K9\'s edits were never written',
+    dlgGone && mStart === 'commercials' && !!savedBefore && JSON.stringify(savedAfter) === JSON.stringify(savedBefore), `${dlgGone} ${mStart} saved quote ${savedBefore ? 'present' : 'absent'}, ${JSON.stringify(savedAfter) === JSON.stringify(savedBefore) ? 'unchanged' : 'CHANGED'}`)
+  // Which option the switch shows as chosen, read when the Discard's write has
+  // LANDED in the database, and then how long until it shows Custom: the
+  // switch ignores a click on the option it shows as chosen, so the reset
+  // click waits for the screen to say Custom, as a person would see it.
+  const pressed = () => ['term_quote', 'commercials'].filter((k) => document.querySelector(`#ref-root [data-testid="pm-${k}"]`)?.getAttribute('aria-pressed') === 'true')
+  const pressedAtLanding = await page.evaluate(pressed)
+  const tP = Date.now()
+  const showsCustom = await page.waitForFunction(() => document.querySelector('#ref-root [data-testid="pm-commercials"]')?.getAttribute('aria-pressed') === 'true', { timeout: 30000 }).then(() => Date.now() - tP, () => null)
+  console.log(`READ  K10 start: the switch when Discard's write had landed: ${JSON.stringify({ pressedAtLanding, msUntilItShowsCustom: showsCustom })}`)
+  const clickedReset = await clickWhenLive('#ref-root [data-testid="pm-term_quote"]', 'K10 start, back to Term pricing')
+  for (let i = 0; clickedReset && i < 40; i++) { mStart = (await recordPayload()).payload?.pricingMethod; if (mStart === 'term_quote') break; await new Promise((r) => setTimeout(r, 500)) }
+  await new Promise((r) => setTimeout(r, 300))
+  check('K10 start: back on Term pricing with nothing unsaved, and no dialogue asked', clickedReset && mStart === 'term_quote' && !(await page.evaluate(dlgOpen)), `${mStart}`)
+  await page.waitForFunction(switchLive, { timeout: 30000 }, '#ref-root [data-testid="pm-commercials"]').catch(() => {})
+  const startedOn = (await recordPayload()).payload?.pricingMethod
   const clickedComm = await clickWhenLive('#ref-root [data-testid="pm-commercials"]', 'K10 pm-commercials')
   const t0 = Date.now()
   let m = null
@@ -319,7 +358,8 @@ try {
   })
   const liveAgain = await page.waitForFunction(switchLive, { timeout: 30000 }, '#ref-root [data-testid="pm-term_quote"]').then(() => Date.now() - t0, () => null)
   console.log(`  K10 timing: the switch was live again ${liveAgain}ms after the click to Custom`)
-  check('K10: choosing Custom on the Reference tab writes pricingMethod; Custom pricing is shown and Term quote is not', clickedComm && m === 'commercials' && shownAfter, `clicked ${clickedComm}; ${m} ${shownAfter}; PATCHes ${JSON.stringify(patches.slice(-3))}`)
+  // From term_quote, stored, or the write it claims could not be the click's.
+  check('K10: choosing Custom on the Reference tab writes pricingMethod; Custom pricing is shown and Term quote is not', startedOn === 'term_quote' && clickedComm && m === 'commercials' && shownAfter, `started on ${startedOn}; clicked ${clickedComm}; ${m} ${shownAfter}; PATCHes ${JSON.stringify(patches.slice(-3))}`)
   check('K10: the switch is live again within 10s of the click (re-measured from the click)', liveAgain !== null && liveAgain < 10000, `${liveAgain}ms`)
   const clickedBack = await clickWhenLive('#ref-root [data-testid="pm-term_quote"]', 'K10 pm-term_quote')
   const t1 = Date.now()
