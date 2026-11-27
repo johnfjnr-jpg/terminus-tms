@@ -165,3 +165,20 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 > 5. Write the close-out report ending "ready for John's push", and STOP.
 >
 > Do not run git push. Pushes are John's alone.
+
+## Rulings on the red branch gate (John, 2026-11-27), appended verbatim
+
+> TIDY_1: rulings on the RED branch gate (2026-11-27). John ran the md5 check: b_body_matches = true. Stay on tidy-1-term.
+>
+> 1. Bundle: APPROVED. npm run build:react, commit dist. Then a probe from the click on the served screen showing accent folding works (typing "Sao" offers "São Tomé and Príncipe").
+> 2. Layout guard: APPROVED, select the tab by data-opp-tab="commercial". Also grep every probe and test for label-based selectors on renamed tabs ("Commercials", "Commercial", any other label this round changed). List every hit with file:line in the report and re-point each to a data attribute.
+> 3. CURRENT_STATE: APPROVED. Regenerate as the LAST commit before the gate, after all other fixes.
+> 4. Closed-won headline: MEASURE FIRST. Report the strip's rows and cells per row at 1240, 1440 and 1920. If the shape is 4 by 2 at every width, or one row at 1920 only where all eight fit, rewrite the assertion to that ruled shape and show it firing on an injected 7+1 layout. Any orphan row at any width is a product defect: report it and STOP.
+> 5. K10: MEASURE FIRST that the "Discard unsaved changes?" dialogue opened from K10's click on Custom. Then K10 starts clean by discarding K9's edits through the dialogue's Discard button (not a reload), and re-measures the switch timing from the click.
+> 6. B detector: APPROVED. Call with all four arguments; show it reading applied and not applied. Add to the queue: retire the detector once main carries B.
+>
+> Each probe change: shown failing, then passing, in its own commit. Also report what the 41st gate stage is (the gate was 40 stages last round).
+>
+> Then a fresh full branch gate. If green: merge --no-ff into main, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
+>
+> Do not run git push. Pushes are John's alone.
