@@ -30,6 +30,7 @@ import { createUserClient } from '../../src/supabase.js'
 import { issueReferenceNumber } from '../../src/lib/reference-number.js'
 import { countryToCode } from '../../src/lib/country-code.js'
 import { readSystemDefaults, initialPayload } from '../../src/lib/system-defaults.js'
+import { detectB } from './b-detector.mjs'
 
 const TAG = process.argv[2] ?? `tdv${Date.now().toString(36)}`
 const TAG_C = `${TAG}c`
@@ -48,9 +49,8 @@ const REF = new URL(process.env.SUPABASE_URL).hostname.split('.')[0]
 const db = admin()
 
 // ── FIXTURES ─────────────────────────────────────────────────────────────
-const bProbe = await db.rpc('create_opportunity_from_contact',
-  { p_contact_id: '00000000-0000-0000-0000-000000000000', p_payload: {}, p_country_code: 'XXX' })
-const HAS_B = bProbe.error?.code !== 'PGRST202'
+// Both verdicts defined, anything else a stop: scripts/tidy-1/b-detector.mjs
+const HAS_B = await detectB(db)
 read('fixture path', HAS_B ? 'the route (B is applied)' : 'main\'s path (B is not applied; PGRST202 on B\'s signature)')
 
 // `atCreation` goes into the created payload (a stored country, which only
