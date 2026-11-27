@@ -152,3 +152,16 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 ### Done before the window (2026-11-26)
 
 - main checked out at f371a1f; the watched server's child restarted at 20:20:03, after the checkout. A fixture opportunity created through POST /contacts/:id/create-opportunity as the signed-in user (revision 1, reference code present), then torn down: 2 records soft deleted, 0 live, re-queried by tag.
+
+## D and B applied (John, 2026-11-27), appended verbatim
+
+> TIDY_1: D (as reviewed, with the four North Africa changes) and B APPLIED by John, 2026-11-27, each in begin/commit, copied from the committed files on tidy-1-term via git show. Ledger rows 20261126000002 and 20261126000004 recorded. The B rehearsal passed first. The check showed: create_opportunity_from_contact has args p_contact_id, p_payload, p_country_code, p_probability_pct (one function); authenticated can execute; country_regions = 249; ledger holds 20261126000001..000004; Algeria, Libya, Morocco, Tunisia and Egypt are Middle East.
+>
+> Next, in order:
+> 1. Switch to tidy-1-term. Confirm the live function matches the committed B (md5 of prosrc against the file's body) and the live country_regions matches D. Report any difference and STOP if one exists.
+> 2. Run the full branch gate (all 40 stages, PUPPETEER_PATH recipe). Fix nothing silently; any failure is reported with its cause.
+> 3. If green: merge --no-ff into main, run the merged gate, then git ls-remote origin to show origin/main is still f371a1f.
+> 4. Update CURRENT_STATE.
+> 5. Write the close-out report ending "ready for John's push", and STOP.
+>
+> Do not run git push. Pushes are John's alone.
