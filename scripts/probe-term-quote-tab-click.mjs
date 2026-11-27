@@ -422,11 +422,20 @@ try {
   await page.click('#ref-root [data-testid="pm-commercials"]')
   // Straight back: the moment the other option will take a click.
   const back = await liveSel('#ref-root [data-testid="pm-term_quote"]')
+  // WHEN AN ACCEPTANCE HAPPENED, on this process's clock: the earlier of the
+  // PATCH response's stamp and the moment the switch was seen live. The switch
+  // enables only once the page has the accepted answer, and this process can
+  // handle the response event AFTER it has seen the switch go live, so the
+  // stamp alone can postdate the window it opens (measured: an empty first
+  // window with the product right).
+  const live1 = Date.now()
   // One sample in the gap between the first acceptance and the second click,
-  // so the first window cannot be empty.
-  rtS.screen.push({ t: Date.now(), ...(await page.evaluate(shownState)) })
+  // stamped AFTER it is read, so the first window cannot be empty.
+  { const s = await page.evaluate(shownState); rtS.screen.push({ t: Date.now(), ...s }) }
   const c2 = Date.now()
   if (back) await page.click('#ref-root [data-testid="pm-term_quote"]')
+  const back2 = back && await liveSel('#ref-root [data-testid="pm-commercials"]')
+  const live2 = back2 ? Date.now() : Infinity
   await sleep(6000)
   await rtS.stop()
   const rtPatches = patches.slice(pRt).filter((p) => (p.sent ?? '').includes('pricingMethod'))
@@ -437,10 +446,11 @@ try {
     rtPatches.length === 2 && rtPatches[0].pm === 'commercials' && rtPatches[1].pm === 'term_quote' && rtPatches.every((p) => p.status === 200) && rtEnd === 'term_quote',
     `${JSON.stringify(rtPatches.map((p) => [p.status, p.pm]))}; stored ${rtEnd}`)
   const windows = rtPatches.length === 2
-    ? [{ m: 'commercials', from: rtPatches[0].at, to: c2 }, { m: 'term_quote', from: rtPatches[1].at, to: Infinity }]
+    ? [{ m: 'commercials', from: Math.min(rtPatches[0].at, live1), to: c2 }, { m: 'term_quote', from: Math.min(rtPatches[1].at, live2), to: Infinity }]
     : rtPatches.length === 1 ? [{ m: rtPatches[0].pm, from: rtPatches[0].at, to: Infinity }] : []
   for (const [i, w] of windows.entries()) {
-    const sIn = rtS.screen.filter((s) => s.t >= w.from && s.t < w.to)
+    // The end is INCLUSIVE: the gap sample can share the second click's millisecond.
+    const sIn = rtS.screen.filter((s) => s.t >= w.from && s.t <= w.to)
     const dIn = rtS.dbs.filter((d) => d.t >= w.from && d.t < w.to)
     const badS = sIn.filter((s) => !agrees(s, w.m) || s.err)
     const badD = dIn.filter((d) => d.pm !== w.m)

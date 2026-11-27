@@ -7357,7 +7357,7 @@ function renderOppList(opps) {
 // rather than blank when nothing has been issued.
 function oppHeadlineFigure(label, value, opts = {}) {
   const missing = value === null || value === undefined || value === ''
-  return `<div class="ohl-figure${opts.wide ? ' ohl-wide' : ''}">
+  return `<div class="ohl-figure${opts.wide ? ' ohl-wide' : ''}"${opts.key ? ` data-ohl="${escHtml(opts.key)}"` : ''}>
     <span class="ohl-label">${escHtml(label)}</span>
     <span class="ohl-value${missing ? ' ohl-missing' : ''}">${escHtml(missing ? (opts.absent ?? 'not recorded') : String(value))}</span>
   </div>`
@@ -7429,8 +7429,13 @@ function renderOppHeadline(opp) {
     // "Custom", composed by the server through pricingLabelOf. The grid is
     // four by two by default and one row only where its container query says
     // all eight fit (style.css), so this cell never sits alone on a row.
-    oppHeadlineFigure('Pricing', opp.pricing_label ?? null),
+    oppHeadlineFigure('Pricing', opp.pricing_label ?? null, { key: 'pricing' }),
   ].join('')
+  // THE PRICING CELL SHOWS AN ACCEPTED METHOD WRITE OVER THE LOAD (John's
+  // ruling on the switch finding, 2026-11-27): the bundle holds the value the
+  // record's own write returned, and paints it here so a reload landing after
+  // the write cannot flip the cell back. One source, the bundle's.
+  window.paintHeldPricingMethod?.(opp.id)
   // FROZEN_FIGURES R-FF4: on a Closed Won record the contract value is the
   // WON version's, and this says whose figures they are (or, with no won
   // version, the ruled sentence that they are today's). The server writes it

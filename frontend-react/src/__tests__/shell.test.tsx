@@ -131,11 +131,17 @@ describe('the bundle registers exactly the loaders it declares', () => {
     // one namespace for the radar's pure rules, on the same argument.
     // TERM_QUOTES V1, V2 add TWO: the Term quote tab's entry and the pricing
     // method selector's, each called by app.js beside the Commercials panel's.
+    // THE TIDY_1 PM1 FIX ADDS ONE, `paintHeldPricingMethod` (John's ruling on
+    // the switch finding, 2026-11-27): the header is app.js's markup, rendered
+    // AFTER the load's initOpportunityPricingMethod, so the one source of the
+    // shown method (shownMethod.ts) is asked to paint the Pricing cell once
+    // the header exists. Checked for the collision first: a comment-stripped
+    // read of app.js finds no top-level declaration of the name, only the call.
     expect(added).toEqual([
       'initOpportunityDealPanel', 'initOpportunityDealVersions', 'initOpportunityPricingMethod',
       'initOpportunityReferencePanel', 'initOpportunityTermQuote', 'loadAccountDetail', 'loadApprovalPage',
       'loadContactDetail', 'loadTermPricing', 'loadTestBedDetail', 'mountLeadsList',
-      'mountNewLeadGrid', 'tmsAssessSeries', 'tmsContacts', 'tmsFormatDate', 'tmsFormatTimestamp',
+      'mountNewLeadGrid', 'paintHeldPricingMethod', 'tmsAssessSeries', 'tmsContacts', 'tmsFormatDate', 'tmsFormatTimestamp',
       'tmsLensRollupAt', 'tmsRadar'])
   })
 })

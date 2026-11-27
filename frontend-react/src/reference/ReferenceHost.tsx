@@ -2,7 +2,7 @@
 //
 // What the panel does not do: fetch, save, or know about routes. This holds
 // those, the same split the version card uses.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ReferencePanel } from './ReferencePanel'
 import { SAME_AS_ACCOUNT } from './descriptors'
 import type { ReferenceSource } from './descriptors'
@@ -22,6 +22,7 @@ import { pricingMethodOf } from '../../../src/lib/pricing-method.js'
 import { WON_STAGE } from '../../../src/lib/pricing-keys.js'
 import type { ReferencePricing } from './ReferencePanel'
 import { switchPricingMethod, type Method } from './pricingSwitch'
+import { acceptMethod, shownMethod, shownMethodReport, shownMethodVersion, subscribeShownMethod } from './shownMethod'
 
 interface OppLike {
   id: string
@@ -113,7 +114,14 @@ export function ReferenceHost({ opp, registerReload }: {
   // reloads the page so the header (HD), the shown pricing tab (PM2) and this
   // tab's duration editor (CT) all follow. Over unsaved edits on the tab it is
   // about to hide, the one dialogue asks first (switchPricingMethod).
-  const method = pricingMethodOf(record.payload ?? {}) as Method
+  //
+  // THE METHOD SHOWN, AND THE ONE A CLICK IS JUDGED AGAINST, IS THE ACCEPTED
+  // WRITE'S (John's ruling on the switch finding, 2026-11-27; shownMethod.ts).
+  // The loaded payload is only the fallback when no write of this record is
+  // held. The reload that follows a write may not flip it back.
+  useSyncExternalStore(subscribeShownMethod, shownMethodVersion)
+  const method = shownMethod(opp.id, pricingMethodOf(record.payload ?? {}) as Method)
+  const methodReport = shownMethodReport(opp.id)
   const [methodBusy, setMethodBusy] = useState(false)
   const [methodError, setMethodError] = useState<string | null>(null)
   const writeMethod = async (m: Method) => {
@@ -121,14 +129,20 @@ export function ReferenceHost({ opp, registerReload }: {
     try {
       const r = await window.oppPatch!(opp.id, { payload: { pricingMethod: m } })
       if (!r.ok) {
+        // Refused: nothing is accepted, so the display stays on the old method
+        // and only the error shows.
         setMethodError((r.data as { error?: string } | undefined)?.error ?? 'The pricing method could not be changed.')
         return
       }
+      // Accepted: the switch, the tab and the header show what the write
+      // RETURNED, before the switch enables (the `finally` below).
+      const done = r.data as { payload?: Record<string, unknown>, revision_number?: unknown } | undefined
+      acceptMethod(document, opp.id, pricingMethodOf(done?.payload ?? {}) as Method, done?.revision_number)
       window.loadOpportunityDetail?.(opp.id)
     } finally { setMethodBusy(false) }
   }
   const pricing: ReferencePricing = {
-    method, terms, countries, busy: methodBusy, error: methodError,
+    method, terms, countries, busy: methodBusy, error: methodError ?? methodReport,
     disabled: record.status === WON_STAGE,
     onChoose: (m) => switchPricingMethod(shell, method, m, writeMethod),
   }

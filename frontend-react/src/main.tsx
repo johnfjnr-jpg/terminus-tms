@@ -26,6 +26,7 @@ import { validateFactoringTermAgainstDuration } from '../../src/lib/system-defau
 import { closedWonPricingRefusal, WON_STAGE } from '../../src/lib/pricing-keys.js'
 import { TermQuoteHost } from './term-quote/TermQuoteTab'
 import { applyPricingTabs, methodOfRecord } from './term-quote/pricingTabs'
+import { paintHeldMethod, reconcileLoad } from './reference/shownMethod'
 import type { TermOpp } from './term-quote/TermQuoteTab'
 
 // ── WHAT THIS BUNDLE DOES THIS ROUND, AND NOTHING ELSE ───────────────────
@@ -63,6 +64,8 @@ interface OppRecord {
   status?: string
   payload?: Record<string, unknown>
   opportunity_details?: { test_bed_cost?: number }
+  /** The revision the load carries: the pricing method's reconcile reads it. */
+  latest_revision_number?: number
 }
 
 declare global {
@@ -140,6 +143,8 @@ declare global {
     initOpportunityReferencePanel?: (opp: OppRecord) => void
     initOpportunityTermQuote?: (opp: OppRecord) => void
     initOpportunityPricingMethod?: (opp: OppRecord) => void
+    /** The header has just rendered for record `id`: paint the held pricing method over it. */
+    paintHeldPricingMethod?: (id: string) => void
     initOpportunityDealVersions?: (o: { opportunityId: string, seam: DealFormSeam, won?: boolean }) => void
     oppPatch?: (id: string, body: unknown) => Promise<{ ok: boolean, status?: number, data?: unknown }>
     dealFormSeam?: DealFormSeam
@@ -491,9 +496,16 @@ window.initOpportunityTermQuote = function (opp: OppRecord): void {
 // show only the record's active pricing tab, through the one reader. app.js
 // still calls it on every load, so the name is kept rather than a second
 // call site added.
+//
+// AND THE LOAD IS RECONCILED AGAINST AN ACCEPTED WRITE FIRST (John's ruling on
+// the switch finding, 2026-11-27; shownMethod.ts): a reload may not flip the
+// tabs back to a method the record's own accepted write has left, and one that
+// disagrees is reported rather than shown.
 window.initOpportunityPricingMethod = function (opp: OppRecord): void {
-  applyPricingTabs(document, methodOfRecord(opp.payload as Record<string, unknown> | undefined))
+  applyPricingTabs(document, reconcileLoad(opp.id,
+    methodOfRecord(opp.payload as Record<string, unknown> | undefined), opp.latest_revision_number))
 }
+window.paintHeldPricingMethod = function (id: string): void { paintHeldMethod(document, id) }
 
 const VERSION_CONTAINER = 'deal-version-root'
 const VANILLA_CARD = 'deal-version-vanilla'
