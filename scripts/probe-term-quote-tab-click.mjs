@@ -16,11 +16,15 @@
 //   K8  the what-changed table after a second term version (D4, CF3)
 //   K9  factoring on: the tab's cash flow equals the standalone screen's (CF1)
 //   K10 the method switch, both ways (V2)
-//   K10b a quick round trip, Custom then straight back inside the old 2.5s
-//        window: two PATCHes, and from each acceptance on the switch, the tab
-//        and the header agree with the database at every 100ms sample
+//   K10b a quick round trip, Custom then straight back, the second click
+//        accepted after acceptance 1 and before reload 1 lands (made certain
+//        by holding reload 1's answer back): two PATCHes, and from each
+//        acceptance on the switch, the tab and the header agree with the
+//        database at every 100ms sample
 //   K10c a refused write (injected by interception, the page's own request
 //        refused 400): the display stays on the old method, enabled, with the error
+//   K10d across records: a Custom record then a Term one, and the reverse;
+//        from the second record's first paint all three displays show its method
 //   K11 the reopened-draft banner, from a TAGGED FIXTURE draft whose stored
 //       snapshot differs from today's, seeded by the service role (V4)
 //   K12 the Closed Won lock (V6)
@@ -30,7 +34,7 @@
 // second person or a stage the account cannot reach, and the surface reads
 // the state, not how it arrived. Teardown by tag.
 import { loadPuppeteer } from './lib/puppeteer.mjs'
-import { api } from './api-client.mjs'
+import { api, ApiError } from './api-client.mjs'
 import { freshOpportunity, tearDown, admin } from './fixtures.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { readTermState } from '../src/lib/term-params.js'
@@ -66,6 +70,8 @@ const expected60 = termQuoteValue(QUOTE(60), today.params)
 if (expected60.refusal) { console.log(`STOP: today's settings cannot price SafeSight 60 at 120 months (${expected60.refusal.message})`); process.exit(3) }
 
 const opp = await freshOpportunity(TAG, { pricingMethod: null })
+// K10d's Custom-priced record, its own tagged fixture.
+const oppX = await freshOpportunity(`${TAG}x`, { pricingMethod: 'commercials' })
 const versionsOf = async () => must(await db.from('deal_sheet_versions').select('id, kind, status, major, minor, inputs, frozen_figures, revision_number')
   .eq('record_id', opp.oppId).order('created_at').range(0, 199), 'versions')
 const recordPayload = async () => must(await db.from('record_revisions').select('payload, revision_number').eq('record_id', opp.oppId)
@@ -86,7 +92,7 @@ try {
     const at = Date.now()
     let body = null
     try { body = await r.json() } catch { /* not json */ }
-    patches.push({ at, status: r.status(), pm: body?.payload?.pricingMethod ?? null, body: JSON.stringify(body?.error ?? body?.payload?.pricingMethod ?? '').slice(0, 160), sent: r.request().postData()?.slice(0, 120) })
+    patches.push({ at, status: r.status(), pm: body?.payload?.pricingMethod ?? null, rev: body?.revision_number ?? null, body: JSON.stringify(body?.error ?? body?.payload?.pricingMethod ?? '').slice(0, 160), sent: r.request().postData()?.slice(0, 120) })
   })
   // F5_TEARDOWN_SCALE ruling K1 (2026-11-25): every /api request the page has
   // in flight, so a click that sends nothing can be read against what the
@@ -412,42 +418,177 @@ try {
   }
   const liveSel = (sel) => page.waitForFunction(liveState, { timeout: 10000, polling: 20 }, sel, true).then(() => true, () => false)
 
-  // ── K10b: the quick round trip ──
+  // ── K10b: the quick round trip, MADE DETERMINISTIC (John's ruling 2 on the
+  // merged-gate red, 2026-11-29) ──
+  //
+  // THE CLAIM IS ABOUT ORDER, NOT MILLISECONDS: the second click is accepted
+  // AFTER acceptance 1 and BEFORE reload 1 lands. The first version of this
+  // check read "click to click under 2500ms", which made it depend on how long
+  // the first write took, and the merged gate went red at 2636ms with every
+  // product check passing.
+  //
+  // THE ORDER IS MADE CERTAIN BY HOLDING RELOAD 1 BACK. Reload 1 is the
+  // record GET the page sends after acceptance 1. It is answered by the server
+  // straight away (this process asks for it through scripts/api-client.mjs, as the same user, so the
+  // answer is the record AS IT WAS, Custom at the first write's revision), and
+  // that answer is handed to the page only once the second PATCH has been
+  // accepted. So reload 1 lands late and stale, which is the race clause 3 is
+  // about, every run rather than on a slow afternoon.
+  //
+  // The precondition reads the order from the page's own requests, in the
+  // order this process saw them. No fixed millisecond threshold anywhere in
+  // K10b. K10B_NO_HOLD=1 skips the hold and waits for reload 1 to land before
+  // the second click: the precondition must then FIRE (its red-first run).
   section('K10b')
+  const HOLD = process.env.K10B_NO_HOLD !== '1'
   const rtStart = (await recordPayload()).payload?.pricingMethod
   await liveSel('#ref-root [data-testid="pm-commercials"]')
+  // K10b STARTS SETTLED: no record load in flight, read from the page's own
+  // count and from this process's list of the page's requests. Measured
+  // without this: a reload left over from K10 (revision 9) landed after
+  // acceptance 1, moved the page's revision holder back to 9, and the second
+  // switch's PATCH was refused 409 and retried. That is a product finding,
+  // reported on its own; here it is a variable this test does not control,
+  // and the ruling asks for a deterministic test of ONE order.
+  const startSettled = await page.waitForFunction(() => (window.__oppLoadsInFlight?.() ?? 0) === 0, { timeout: 20000 }).then(() => true, () => false)
+    && await (async () => { const end = Date.now() + 20000; while ([...inFlight.values()].some((k) => k === `GET /api/opportunities/${opp.oppId}`) && Date.now() < end) await sleep(20); return ![...inFlight.values()].some((k) => k === `GET /api/opportunities/${opp.oppId}`) })()
+  const recPath = `/api/opportunities/${opp.oppId}`
+  const isMethodPatch = (q) => q.method() === 'PATCH' && new URL(q.url()).pathname === recPath && (q.postData() ?? '').includes('pricingMethod')
+  const isRecordGet = (q) => q.method() === 'GET' && new URL(q.url()).pathname === recPath
+  const events = []
+  const ev = (name, extra = {}) => { events.push({ name, t: Date.now(), ...extra }) }
+  let patchesSent = 0, acceptances = 0, reload1 = null, heldAnswer = null, released = false
+  const gets = []
+  const release = () => {
+    if (!heldAnswer || released) return
+    released = true
+    ev('reload 1 released')
+    void reload1.respond(heldAnswer)
+  }
+  // Forwarded through the one HTTP client, scripts/api-client.mjs, as the same
+  // signed-in user the page runs as (both read session-ref.json). A refusal is
+  // handed to the page exactly as it came, so a non-2xx is caught by name here
+  // rather than thrown.
+  const forward = async (method, body) => {
+    try { const r = await api(method, `/opportunities/${opp.oppId}`, body); return { status: r.status, data: r.data } }
+    catch (e) { if (e instanceof ApiError) return { status: e.status, data: e.body }; throw e }
+  }
+  // BOTH PATCHES ARE ANSWERED THROUGH THIS PROCESS TOO, so "acceptance n" is
+  // stamped at the moment the page is handed the accepted answer. Puppeteer's
+  // own response event is not that moment: measured on the red-first run, the
+  // page had sent the write's reload a second before this process saw the
+  // PATCH's response event.
+  const onRtReq = (q) => {
+    if (isMethodPatch(q)) {
+      patchesSent++
+      const n = patchesSent
+      ev(`patch ${n} sent`)
+      void (async () => {
+        const res = await forward('PATCH', JSON.parse(q.postData() ?? '{}'))
+        if (res.status === 200) { acceptances++; ev(`acceptance ${acceptances}`) } else ev(`patch ${n} refused`, { status: res.status })
+        await q.respond({ status: res.status, contentType: 'application/json', body: JSON.stringify(res.data) })
+        if (acceptances >= 2) release()
+      })()
+      return
+    }
+    if (isRecordGet(q)) {
+      gets.push(q)
+      ev(`record GET ${gets.length} sent`)
+      if (acceptances >= 1 && !reload1) {
+        reload1 = q
+        ev('reload 1 sent')
+        if (HOLD) {
+          void (async () => {
+            const res = await forward('GET')
+            ev('reload 1 answered by the server', { status: res.status, rev: res.data?.latest_revision_number ?? null, pm: res.data?.payload?.pricingMethod ?? null })
+            heldAnswer = { status: res.status, contentType: 'application/json', body: JSON.stringify(res.data) }
+            if (acceptances >= 2) release()
+          })()
+          return
+        }
+      }
+    }
+    void q.continue()
+  }
+  const onRtRes = (r) => { if (r.request() === reload1 && !HOLD) ev('reload 1 answered by the server', { status: r.status() }) }
+  const onRtDone = (q) => { if (q === reload1) ev('reload 1 landed') }
+  const stale = []
+  const onRtConsole = (m) => { if (m.text().includes('[pricing-method]')) stale.push(m.text()) }
+  await page.setRequestInterception(true)
+  page.on('request', onRtReq)
+  page.on('response', onRtRes)
+  page.on('requestfinished', onRtDone)
+  page.on('console', onRtConsole)
+  const until = async (pred) => { const end = Date.now() + 20000; while (!pred() && Date.now() < end) await sleep(20); return pred() }
   const pRt = patches.length
   const rtS = sampleBoth()
   const c1 = Date.now()
+  ev('click 1')
   await page.click('#ref-root [data-testid="pm-commercials"]')
   // Straight back: the moment the other option will take a click.
   const back = await liveSel('#ref-root [data-testid="pm-term_quote"]')
   // WHEN AN ACCEPTANCE HAPPENED, on this process's clock: the earlier of the
-  // PATCH response's stamp and the moment the switch was seen live. The switch
-  // enables only once the page has the accepted answer, and this process can
-  // handle the response event AFTER it has seen the switch go live, so the
-  // stamp alone can postdate the window it opens (measured: an empty first
-  // window with the product right).
+  // moment this process handed the page the accepted answer and the moment the
+  // switch was seen live.
   const live1 = Date.now()
+  // With the hold, the second click waits for the SERVER's answer to reload 1
+  // (not for the page to have it), so that answer predates the second write
+  // and is the record at the first write's revision. Measured without this
+  // wait: the server answered reload 1 after the second PATCH was sent, which
+  // is the order the precondition refuses. The red-first run: no hold, and
+  // reload 1 lands BEFORE the second click.
+  if (HOLD) await until(() => events.some((e) => e.name === 'reload 1 answered by the server'))
+  else await until(() => events.some((e) => e.name === 'reload 1 landed'))
   // One sample in the gap between the first acceptance and the second click,
   // stamped AFTER it is read, so the first window cannot be empty.
   { const s = await page.evaluate(shownState); rtS.screen.push({ t: Date.now(), ...s }) }
   const c2 = Date.now()
+  ev('click 2')
   if (back) await page.click('#ref-root [data-testid="pm-term_quote"]')
   const back2 = back && await liveSel('#ref-root [data-testid="pm-commercials"]')
   const live2 = back2 ? Date.now() : Infinity
-  await sleep(6000)
+  // Settled, read from real state: reload 1 has landed, a later record GET
+  // (reload 2) has finished, and the page has no load in flight. Then ten more
+  // screen samples, so the settled screen is in the windows too.
+  const settled = await until(() => events.some((e) => e.name === 'reload 1 landed') && gets.length >= 2)
+    && await page.waitForFunction(() => (window.__oppLoadsInFlight?.() ?? 0) === 0, { timeout: 20000 }).then(() => true, () => false)
+  const nSettled = rtS.screen.length
+  await until(() => rtS.screen.length >= nSettled + 10)
   await rtS.stop()
+  // The page's revision holder against the record, once settled: read, not asserted.
+  const holderEnd = { page: await page.evaluate(() => window.__oppLoadedRevision?.() ?? null), record: (await recordPayload()).revision_number }
+  release()
+  page.off('request', onRtReq)
+  page.off('response', onRtRes)
+  page.off('requestfinished', onRtDone)
+  page.off('console', onRtConsole)
+  await page.setRequestInterception(false)
   const rtPatches = patches.slice(pRt).filter((p) => (p.sent ?? '').includes('pricingMethod'))
   const rtEnd = (await recordPayload()).payload?.pricingMethod
-  console.log(`READ  K10b: second click ${c2 - c1}ms after the first; PATCHes ${JSON.stringify(rtPatches.map((p) => ({ ms: p.at - c1, status: p.status, pm: p.pm })))}`)
-  check('K10b: starting on Term pricing, Custom then straight back inside the old 2.5s window', rtStart === 'term_quote' && back && c2 - c1 < 2500, `${rtStart}; back ${back}; ${c2 - c1}ms`)
+  console.log(`READ  K10b: hold ${HOLD ? 'ON' : 'SKIPPED'}; events ${JSON.stringify(events.map((e) => ({ e: e.name, ms: e.t - c1, ...(e.rev !== undefined ? { rev: e.rev, pm: e.pm } : {}) })))}`)
+  console.log(`READ  K10b: PATCHes ${JSON.stringify(rtPatches.map((p) => ({ status: p.status, pm: p.pm, rev: p.rev })))}; settled ${settled}; revision holder at the end ${JSON.stringify(holderEnd)}; page log ${JSON.stringify(stale)}`)
+  // THE PRECONDITION: the order of events, from the page's own requests.
+  const ORDER = ['acceptance 1', 'reload 1 sent', 'reload 1 answered by the server', 'click 2', 'patch 2 sent', 'acceptance 2', 'reload 1 landed']
+  const idx = ORDER.map((n) => events.findIndex((e) => e.name === n))
+  const inOrder = idx.every((i) => i >= 0) && idx.every((i, k) => k === 0 || i > idx[k - 1])
+  check('K10b: starting on Term pricing, the second click is accepted AFTER acceptance 1 and BEFORE reload 1 lands (the order of the page\'s own requests)',
+    rtStart === 'term_quote' && startSettled && back && inOrder,
+    `${rtStart}; settled at the start ${startSettled}; back ${back}; seen ${events.map((e) => e.name).join(' > ')}`)
   check('K10b: two PATCHes, commercials then term_quote, both accepted; stored ends term_quote',
     rtPatches.length === 2 && rtPatches[0].pm === 'commercials' && rtPatches[1].pm === 'term_quote' && rtPatches.every((p) => p.status === 200) && rtEnd === 'term_quote',
     `${JSON.stringify(rtPatches.map((p) => [p.status, p.pm]))}; stored ${rtEnd}`)
+  // WHERE A WINDOW OPENS: the first screen sample, at or after this process
+  // handed the page acceptance n, in which the switch is ENABLED. The switch
+  // enables in the same step that shows the accepted method (clause 1), so that
+  // sample is the page having the answer. The stamp alone is a few
+  // milliseconds early, and a sample in that gap shows the old method on a
+  // DISABLED switch, which clause 1 allows (measured once on the red-first
+  // run). Every sample from the opening on must agree, enabled or not.
+  const acceptedAt = (n) => events.find((e) => e.name === `acceptance ${n}`)?.t ?? Infinity
+  const opensAt = (n, live) => rtS.screen.find((s) => s.t >= acceptedAt(n) && s.enabled)?.t ?? Math.min(acceptedAt(n), live)
   const windows = rtPatches.length === 2
-    ? [{ m: 'commercials', from: Math.min(rtPatches[0].at, live1), to: c2 }, { m: 'term_quote', from: Math.min(rtPatches[1].at, live2), to: Infinity }]
-    : rtPatches.length === 1 ? [{ m: rtPatches[0].pm, from: rtPatches[0].at, to: Infinity }] : []
+    ? [{ m: 'commercials', from: opensAt(1, live1), to: c2 }, { m: 'term_quote', from: opensAt(2, live2), to: Infinity }]
+    : rtPatches.length === 1 ? [{ m: rtPatches[0].pm, from: acceptedAt(1), to: Infinity }] : []
   for (const [i, w] of windows.entries()) {
     // The end is INCLUSIVE: the gap sample can share the second click's millisecond.
     const sIn = rtS.screen.filter((s) => s.t >= w.from && s.t <= w.to)
@@ -504,6 +645,65 @@ try {
     after.length > 0 && after.every((s) => agrees(s, 'term_quote')),
     `${after.length} samples; off ${JSON.stringify(after.filter((s) => !agrees(s, 'term_quote')).slice(0, 3).map((s) => ({ ms: s.t - c3, sw: s.sw, tab: s.tab, header: s.header })))}`)
   check('K10c: the switch enables again, with the refusal\'s own sentence shown', errShown && !!lastS?.enabled && lastS?.err === INJECTED, JSON.stringify(lastS))
+
+  // ── K10d: across records (John's ruling 3 on the merged-gate red, 2026-11-29) ──
+  section('K10d')
+  // The shown method is held per RECORD. Open a Custom-priced record, then a
+  // Term-priced one: from the second record's FIRST PAINT, the switch, the tab
+  // and the header all show Term pricing; then the reverse. The Custom record
+  // is its own tagged fixture, created at setup (Verification 7's clause: two
+  // claims needing a fixture in two states get one each); the Term record is
+  // the main fixture, which K10c leaves on Term pricing.
+  //
+  // FIRST PAINT, measured on the page's own frames: a requestAnimationFrame
+  // sampler installed BEFORE the navigation reads, every frame, which record
+  // the Reference panel's name shows and what the three displays show. The
+  // second record's first paint is the first frame whose name is that
+  // record's, and every frame from it on must show its method. The sampler
+  // must also have seen the first record's name, or the transition was not
+  // inside the sampling and the claim is vacuous.
+  await page.evaluate(`window.__k10dShown = ${shownState}`)
+  const startFrames = () => {
+    window.__k10dFrames = []
+    window.__k10dOn = true
+    const loop = () => {
+      if (!window.__k10dOn) return
+      window.__k10dFrames.push({ t: performance.now(), name: document.getElementById('ref-display-name')?.textContent.trim() ?? null, ...window.__k10dShown() })
+      requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+  }
+  const stopFrames = () => { window.__k10dOn = false; return window.__k10dFrames }
+  const methodOf = async (id) => must(await db.from('record_revisions').select('payload').eq('record_id', id)
+    .order('revision_number', { ascending: false }).limit(1).single(), 'latest revision').payload?.pricingMethod ?? null
+  const term = { id: opp.oppId, name: `${TAG} Opportunity`, m: 'term_quote' }
+  const custom = { id: oppX.oppId, name: `${TAG}x Opportunity`, m: 'commercials' }
+  const settledOn = (r) => page.waitForFunction((name, m) => {
+    const s = window.__k10dShown()
+    return document.getElementById('ref-display-name')?.textContent.trim() === name && s.sw === m && s.tab === m && s.header === m && (window.__oppLoadsInFlight?.() ?? 0) === 0
+  }, { timeout: 20000 }, r.name, r.m).then(() => true, () => false)
+  for (const [from, to] of [[custom, term], [term, custom]]) {
+    const stored = { from: await methodOf(from.id), to: await methodOf(to.id) }
+    await page.evaluate((id) => navigate('opportunity-detail', id), from.id)
+    const onFrom = await settledOn(from)
+    check(`K10d start: on the ${from.m} record, stored and shown; the ${to.m} record is stored ${to.m}`,
+      onFrom && stored.from === from.m && stored.to === to.m, `settled ${onFrom}; stored ${JSON.stringify(stored)}`)
+    await page.evaluate(startFrames)
+    await page.evaluate((id) => navigate('opportunity-detail', id), to.id)
+    const onTo = await settledOn(to)
+    // Thirty more frames once settled, so the settled screen is sampled too.
+    const n0 = await page.evaluate(() => window.__k10dFrames.length)
+    await page.waitForFunction((n) => window.__k10dFrames.length >= n + 30, { timeout: 20000 }, n0).catch(() => {})
+    const frames = await page.evaluate(stopFrames)
+    const first = frames.findIndex((f) => f.name === to.name)
+    const sawFrom = frames.slice(0, Math.max(first, 0)).some((f) => f.name === from.name)
+    const fromFirst = first >= 0 ? frames.slice(first) : []
+    const bad = fromFirst.filter((f) => !agrees(f, to.m))
+    console.log(`READ  K10d ${from.m} -> ${to.m}: ${frames.length} frames; first paint of the second record at frame ${first}; ${fromFirst.length} frames from it on`)
+    check(`K10d: ${from.m} record then the ${to.m} record: from the second record's first paint, the switch, the tab and the header all show ${to.m} at every frame`,
+      onTo && sawFrom && fromFirst.length > 0 && !bad.length,
+      `settled ${onTo}; saw the first record ${sawFrom}; ${fromFirst.length} frames; off ${JSON.stringify(bad.slice(0, 3).map((f) => ({ ms: Math.round(f.t - fromFirst[0].t), name: f.name, sw: f.sw, tab: f.tab, header: f.header })))}`)
+  }
 
   // ── K11: the TAGGED FIXTURE draft, seeded by the service role ──
   section('K11')
@@ -562,7 +762,7 @@ try {
 } finally {
   section('teardown')
   await browser?.close()
-  await tearDown(TAG)
+  await tearDown([TAG, `${TAG}x`])
   printSections()
 }
 const failed = results.filter((x) => !x).length
