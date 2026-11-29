@@ -204,3 +204,21 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 > Then, as already set: K10 green, CURRENT_STATE as the last commit, a fresh full branch gate. If green: merge --no-ff, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
 >
 > Do not run git push. Pushes are John's alone.
+
+## Rulings on the merged-gate red (John, 2026-11-29), appended verbatim
+
+> TIDY_1: rulings on the merged-gate red (2026-11-29).
+>
+> 1. Local main: verify 4b8365f is reachable only from main and that tidy-1-term contains everything else. Then reset local main to f371a1f (git branch -f main f371a1f while tidy-1-term is checked out). Keep tidy-1-term checked out; the served app must stay on a tree that matches B. Report both checks and the ls-remote.
+>
+> 2. K10b: rewrite as a deterministic test. The claim is about ORDER, not milliseconds: the second click is accepted AFTER acceptance 1 and BEFORE reload 1 lands. Make that order certain by holding reload 1 back with request interception until the second PATCH is accepted, then releasing it. The precondition asserts that order of events from the page's own requests; no fixed ms threshold anywhere. Keep the existing product checks (two PATCHes, stored ends term_quote, every sample agrees from each acceptance). Red first: show the new precondition FIRES when the hold is skipped and reload 1 lands before click 2.
+>
+> 3. Cross-record check (new, K10d): open a Custom-priced record, then navigate to a Term-priced one. From the second record's first paint, switch, tab and header all show Term pricing; then the reverse. Red first: inject a shared source not keyed by record (on a source copy) and show K10d FIRES; restore byte-identical.
+>
+> 4. Agreed as you set them: stale loads at an earlier revision logged not shown; same-revision disagreement reported; the source is never retired; K10c's refusal by request interception.
+>
+> 5. Queue (not this round): the residue script reads at most 1000 rows (silent page cap); count exactly, or fail loudly at the cap.
+>
+> Then: CURRENT_STATE as the last commit, a fresh full branch gate. If green: merge --no-ff into main, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
+>
+> Do not run git push. Pushes are John's alone.
