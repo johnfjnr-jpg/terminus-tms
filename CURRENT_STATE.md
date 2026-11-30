@@ -12,8 +12,8 @@ Contains no environment variable, key or token, and no client data. Records
 appear as counts by status only, never by name or reference code, because
 this file is uploaded into chat sessions.
 
-- Generated at: `2026-11-29T09:24:27.952Z`
-- Git commit: `f0525cb3995bda06457a2963fa633cd5d91e3a0c`
+- Generated at: `2026-11-30T01:29:31.974Z`
+- Git commit: `10e20c27ebe00c6cfe7cac69dd40a3539aa53fa7`
 - Working tree at generation: `clean`
 
 Staleness has two parts, and both must hold for this file to be current:
@@ -55,16 +55,16 @@ CLAUDE.md build discipline 13. These console settings are MITIGATIONS, not the c
 
 ## React workspace
 
-- Committed bundle: `frontend-react/dist/terminus-react.js`, 667,126 bytes
-- sha256: `709b9f6048ae07f1dbd1e087ab80e1fa78e5a6260936ef5c351f1de88b05eb46`
-- React suite: 1566/1566 pass, 0 fail
+- Committed bundle: `frontend-react/dist/terminus-react.js`, 668,335 bytes
+- sha256: `6c2884b03ec03770d9b0daa53c1d82ec98cbf6fa8e7b6996b4ce9da085636cf8`
+- React suite: 1574/1574 pass, 0 fail
 
 ## Tags
 
 | tag | published commit | date | commits from `HEAD` | local agrees |
 |---|---|---|---|---|
-| `controls-complete` | `56b516e` | 2026-08-29 | 1351 | yes |
-| `reshape-complete` | `3499884` | 2026-08-29 | 1322 | yes |
+| `controls-complete` | `56b516e` | 2026-08-29 | 1354 | yes |
+| `reshape-complete` | `3499884` | 2026-08-29 | 1325 | yes |
 
 ## `stage_definitions`
 
@@ -518,36 +518,36 @@ _None._
 
 ## Record counts by type and status
 
-131 live, 138181 soft deleted, 138312 rows in total.
+131 live, 138803 soft deleted, 138934 rows in total.
 
 | record_type | status | live | soft deleted |
 |---|---|---|---|
 | account | Active | 0 | 6 |
-| account | active | 7 | 1860 |
-| contact | Active | 0 | 4020 |
+| account | active | 7 | 1866 |
+| contact | Active | 0 | 4029 |
 | contact | Nurture | 0 | 17 |
-| contact | Qualified | 12 | 15314 |
+| contact | Qualified | 12 | 15509 |
 | contact | Unqualified | 5 | 770 |
-| document | approved | 65 | 6519 |
+| document | approved | 65 | 6531 |
 | document | draft | 0 | 5 |
 | document | received | 1 | 78 |
 | opportunity | Closed Lost | 0 | 20 |
-| opportunity | Closed Won | 2 | 322 |
-| opportunity | Evaluation | 0 | 364 |
+| opportunity | Closed Won | 2 | 413 |
+| opportunity | Evaluation | 0 | 366 |
 | opportunity | Negotiating | 1 | 16 |
-| opportunity | Proposal | 2 | 2220 |
-| opportunity | Qualification | 4 | 13638 |
-| opportunity | Solution Alignment | 7 | 1705 |
+| opportunity | Proposal | 2 | 2232 |
+| opportunity | Qualification | 4 | 13739 |
+| opportunity | Solution Alignment | 7 | 1713 |
 | test_bed | Closed | 5 | 9 |
 | test_bed | Installation and Commissioning | 1 | 35 |
 | test_bed | Monitoring and Analysis | 0 | 2 |
 | test_bed | Pre-Site Assessment | 0 | 8 |
-| test_bed | Qualification | 4 | 1712 |
+| test_bed | Qualification | 4 | 1720 |
 | test_bed | Review and Completion | 1 | 0 |
 | test_bed | Site Assessment | 1 | 17 |
 | unit | Active | 0 | 1 |
 | unit | Installed | 4 | 19 |
-| unit | Planned | 9 | 25812 |
+| unit | Planned | 9 | 25867 |
 | unit | Removed | 0 | 1 |
 
 ### Test fixture record types
@@ -558,20 +558,20 @@ row by row, and are included in the totals above.
 
 | distinct `harness_*` record types | live rows | soft deleted rows |
 |---|---|---|
-| 7854 | 0 | 63691 |
+| 7869 | 0 | 63814 |
 
 No harness record type holds a live row; every fixture row is soft deleted.
 
 ## `approvals`
 
-5879 rows, of which 3 carry a null `stage`.
+5929 rows, of which 3 carry a null `stage`.
 
 | decision | track | rows | null stage |
 |---|---|---|---|
-| approved | Commercial | 2879 | 0 |
-| approved | Legal | 1656 | 1 |
+| approved | Commercial | 2915 | 0 |
+| approved | Legal | 1664 | 1 |
 | approved | Senior | 3 | 2 |
-| approved | Technical | 1335 | 0 |
+| approved | Technical | 1341 | 0 |
 | rejected | Commercial | 1 | 0 |
 | rejected | Finance | 4 | 0 |
 | rejected | Legal | 1 | 0 |
