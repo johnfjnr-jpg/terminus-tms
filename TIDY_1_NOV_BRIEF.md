@@ -222,3 +222,27 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 > Then: CURRENT_STATE as the last commit, a fresh full branch gate. If green: merge --no-ff into main, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
 >
 > Do not run git push. Pushes are John's alone.
+
+## Rulings on the K12 merged-gate red (John, 2026-11-30), appended verbatim
+
+> TIDY_1: rulings on the K12 merged-gate red (2026-11-30).
+>
+> 1. Local main: verify e824880 is reachable only from main and tidy-1-term holds everything else, then git branch -f main f371a1f with tidy-1-term checked out. Report the checks and ls-remote.
+>
+> 2. Diagnose K12 before any fix, answering three questions:
+>    a. Server: on a Closed Won fixture, send a pricingMethod PATCH through scripts/api-client.mjs. Report the exact response (status, code, message). Is it refused?
+>    b. Screen as a user meets it: at Closed Won, from the won banner appearing, CLICK the Reference tab at once and sample the switch every frame from that click. Is it ever enabled? Repeat 20 times; report how many runs showed it enabled and for how long.
+>    c. Rate: run K12 unchanged 20 times; report how many fail.
+>
+> 3. Act on the answers:
+>    - (a) accepted: STOP and report. The fix needs a migration John's advisor reviews first.
+>    - (a) refused, (b) ever enabled: product fix. The Closed Won lock reads the same status source as the won banner (one reader, held by revision, as shownMethod does). Red first: K12 and the 20-run sampler fail on the current product.
+>    - (a) refused, (b) never enabled: probe fix. K12 clicks the Reference tab first, then asserts the lock, and asserts the server refusal from (a). Red first: show it FIRES on an injected unlocked switch. Queue "two readers of record status (Reference panel vs Term tab)" for a later round.
+>
+> 4. Agreed: K10b waits for reload 1's server answer; K10b starts with no load in flight; windows open on the page's acceptance; the proxy through api-client.mjs; "source copy" read as snapshot, inject, build, restore. Queued: a stale load moves the revision holder backwards (409 then retry).
+>
+> 5. Scope for the rest of TIDY_1: a new finding is fixed now only if this round caused it or it puts data at risk. Everything else goes to the queue with its evidence.
+>
+> Then: CURRENT_STATE as the last commit, a fresh full branch gate. If green: merge --no-ff into main, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
+>
+> Do not run git push. Pushes are John's alone.
