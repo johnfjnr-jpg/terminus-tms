@@ -246,3 +246,28 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 > Then: CURRENT_STATE as the last commit, a fresh full branch gate. If green: merge --no-ff into main, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP. If red: STOP and report, fixing nothing.
 >
 > Do not run git push. Pushes are John's alone.
+
+## Rulings on the close-3 merged-gate red (John, 2026-11-30), appended verbatim
+
+> TIDY_1: rulings on the close-3 merged-gate red (2026-11-30).
+>
+> 1. Local main: KEEP the merge 9ac1f52 this time. Do not reset.
+>
+> 2. K10 start finding (Custom pricing disabled ~10s, 2 of 20): answer "caused by this round?" before the close. Run K10's start 20 times with the canEdit read in place. Report each occurrence with which term held it disabled (pricing.disabled, busy, or !canEdit).
+>    - If pricing.disabled or busy (this round's switch code): fix it now under rule 5, red first, then re-run the full branch gate on the new tip, merge again, and continue from step 3.
+>    - If !canEdit, or 0 of 20: queue it with the evidence and continue.
+>
+> 3. Re-run the full merged gate ONCE on the merged tree. Report BOTH merged runs in the close-out: the red with its evidence, and this one.
+>    - If green: git ls-remote origin, close-out ending "ready for John's push", STOP.
+>    - If red again on teardown-scoping: STOP and report, fixing nothing.
+>    - If red on anything else: STOP and report, fixing nothing.
+>
+> 4. Agreed: hold by freshness then revision; same-stamp disagreement shows the later load with a console warning.
+>
+> 5. Queue, with evidence:
+>    - teardown-scoping headroom probe statement timeout, now TWO occurrences (24,835ms earlier, 22,983ms on 9ac1f52). Mark it FIRST for the next round.
+>    - other readers of opp.status still read their own copy (Commercials version panel's won, main.tsx's Closed Won refusal); the server refuses with 409, so no data risk.
+>    - a same-value pricingMethod PATCH on a won record appends an identical revision.
+>    - deal-panel-per-record.test.tsx timed out once in a full React run (5,421ms against 5,000ms).
+>
+> Do not run git push. Pushes are John's alone.
