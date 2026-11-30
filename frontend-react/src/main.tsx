@@ -27,6 +27,7 @@ import { closedWonPricingRefusal, WON_STAGE } from '../../src/lib/pricing-keys.j
 import { TermQuoteHost } from './term-quote/TermQuoteTab'
 import { applyPricingTabs, methodOfRecord } from './term-quote/pricingTabs'
 import { paintHeldMethod, reconcileLoad } from './reference/shownMethod'
+import { reconcileStatusLoad } from './record/shownStatus'
 import type { TermOpp } from './term-quote/TermQuoteTab'
 
 // ── WHAT THIS BUNDLE DOES THIS ROUND, AND NOTHING ELSE ───────────────────
@@ -66,6 +67,8 @@ interface OppRecord {
   opportunity_details?: { test_bed_cost?: number }
   /** The revision the load carries: the pricing method's reconcile reads it. */
   latest_revision_number?: number
+  /** The record's freshness stamp: the held status (record/shownStatus.ts) is ordered by it. */
+  freshness_at?: string | null
 }
 
 declare global {
@@ -441,6 +444,7 @@ window.initOpportunityReferencePanel = function (opp: OppRecord): void {
   // The `#ref-vanilla` block this used to hide was REMOVED in the hygiene
   // round, 2026-09-21. Hiding markup that no longer exists is a no-op that
   // reads as a live coupling.
+  reconcileStatusLoad(opp.id, opp.status, opp.freshness_at, opp.latest_revision_number)
   if (refRoot && refOppId === opp.id) { refReload?.(); return }
   refOppId = opp.id
   if (!refRoot) refRoot = createRoot(container)
@@ -476,6 +480,10 @@ window.initOpportunityTermQuote = function (opp: OppRecord): void {
   if (!container) return
   if (!termRoot) termRoot = createRoot(container)
   termNav++
+  // THE ONE WRITER OF THE HELD STATUS (John's K12 ruling, 2026-11-30): the
+  // shell's load, before either reader renders from it. The Reference panel's
+  // init repeats it with the same record, which agrees and changes nothing.
+  reconcileStatusLoad(opp.id, opp.status, opp.freshness_at, opp.latest_revision_number)
   const rec = opp as unknown as TermOpp
   termRoot.render(
     <StrictMode>

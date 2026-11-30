@@ -23,6 +23,7 @@ import { WON_STAGE } from '../../../src/lib/pricing-keys.js'
 import type { ReferencePricing } from './ReferencePanel'
 import { switchPricingMethod, type Method } from './pricingSwitch'
 import { acceptMethod, shownMethod, shownMethodReport, shownMethodVersion, subscribeShownMethod } from './shownMethod'
+import { shownStatus, shownStatusVersion, subscribeShownStatus } from '../record/shownStatus'
 
 interface OppLike {
   id: string
@@ -141,9 +142,14 @@ export function ReferenceHost({ opp, registerReload }: {
       window.loadOpportunityDetail?.(opp.id)
     } finally { setMethodBusy(false) }
   }
+  // THE CLOSED WON LOCK READS THE WON BANNER'S SOURCE (John's K12 ruling,
+  // 2026-11-30; record/shownStatus.ts). Not `record.status`: this panel's own
+  // copy refreshes through a second GET nothing waits for, and in 1 of 20 runs
+  // it left the switch live on a won record for 636ms after the view showed.
+  useSyncExternalStore(subscribeShownStatus, shownStatusVersion)
   const pricing: ReferencePricing = {
     method, terms, countries, busy: methodBusy, error: methodError ?? methodReport,
-    disabled: record.status === WON_STAGE,
+    disabled: shownStatus(opp.id, record.status) === WON_STAGE,
     onChoose: (m) => switchPricingMethod(shell, method, m, writeMethod),
   }
 

@@ -8,7 +8,8 @@
 // version card is handed a SECOND seam implementation, `termQuoteSeam`, and
 // never reaches into the view: it asks the seam to freeze the quote (save the
 // record's termQuote) and posts what the seam returns.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { shownStatus, shownStatusVersion, subscribeShownStatus } from '../record/shownStatus'
 import { TermPricingView } from '../term-pricing/TermPricingView'
 import { UnsavedStrip } from '../ui/UnsavedStrip'
 import { useShell } from '../ShellContext'
@@ -71,8 +72,12 @@ const money = (n: number | null | undefined) => (n === null || n === undefined ?
 // only to know whether it is the tab in use.
 
 /** The record's method and whether it is won: all this tab still asks. */
+// WON IS READ FROM THE ONE HELD STATUS (record/shownStatus.ts, John's K12
+// ruling 2026-11-30): the won banner and the Reference panel's switch lock are
+// one reader, so they cannot disagree about whether this record is won.
 export function useRecordMethod(opp: TermOpp) {
-  return { method: pricingMethodOf(opp.payload ?? {}) as Method, won: opp.status === WON_STAGE }
+  useSyncExternalStore(subscribeShownStatus, shownStatusVersion)
+  return { method: pricingMethodOf(opp.payload ?? {}) as Method, won: shownStatus(opp.id, opp.status) === WON_STAGE }
 }
 
 

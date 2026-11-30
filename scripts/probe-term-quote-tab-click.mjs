@@ -27,7 +27,9 @@
 //        from the second record's first paint all three displays show its method
 //   K11 the reopened-draft banner, from a TAGGED FIXTURE draft whose stored
 //       snapshot differs from today's, seeded by the service role (V4)
-//   K12 the Closed Won lock (V6)
+//   K12 the Closed Won lock (V6): the server refuses the change; and with the
+//       Reference panel's own record GET held through the reveal, the switch is
+//       disabled at every frame a person can see from the Reference click
 //
 // Settings are READ, never written. Fixtures by admin write are declared at
 // each one (Verification 47's clause): the approval of V1.0 and the win need a
@@ -115,7 +117,10 @@ try {
     const onTop = !!hit && (hit === el || el.contains(hit))
     if (want) return !el.disabled && onTop
     const name = (n) => !n ? null : `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${n.dataset?.testid ? `[${n.dataset.testid}]` : ''}${typeof n.className === 'string' && n.className.trim() ? `.${n.className.trim().split(/\s+/).join('.')}` : ''}`
-    return { present: true, disabled: el.disabled, onTop, hit: name(hit), at: [Math.round(cx), Math.round(cy)], viewport: [innerWidth, innerHeight], oppLoads: window.__oppLoadsInFlight?.() ?? null }
+    // canEdit: the shell's door (window.canEditFields) at this moment, one of the
+    // switch's three disabling inputs, so a control held disabled carries the
+    // cause's own answer (Verification 14; the K10 start finding, 2026-11-30).
+    return { present: true, disabled: el.disabled, onTop, hit: name(hit), at: [Math.round(cx), Math.round(cy)], viewport: [innerWidth, innerHeight], oppLoads: window.__oppLoadsInFlight?.() ?? null, canEdit: window.canEditFields?.() ?? null }
   }
   // K1: read the control at first sight, wait (bounded) for it to be live,
   // read it again at the click. K2: a control NOT live at first sight while
@@ -743,18 +748,95 @@ try {
   }).select('id').single(), 'approved raise')
   must(await db.from('records').update({ status: 'Closed Won' }).eq('id', opp.oppId).select('id').single(), 'the win')
   const v2row = (await versionsOf()).find((v) => v.id === v2.id)
-  await open(); await tab('term')
+  // THE SERVER FIRST (John's K12 ruling, 2026-11-30, 2a): the switch's lock is
+  // only worth asserting if the record refuses the change it stops. A pricing
+  // method CHANGE through the API, refused 409 in the ruled words, and the
+  // record's fingerprint does not move (Verification 40, a status is not a write).
+  const k12Before = await recordPayload()
+  const k12Other = k12Before.payload?.pricingMethod === 'commercials' ? 'term_quote' : 'commercials'
+  const refused = await api('PATCH', `/opportunities/${opp.oppId}`, { payload: { pricingMethod: k12Other }, expected_revision: k12Before.revision_number },
+    { expect: 409, because: 'K12: a Closed Won record refuses a pricing method change' }).catch((e) => ({ status: e.status ?? null, data: e.body ?? String(e.message) }))
+  const k12After = await recordPayload()
+  check('K12: the server refuses a pricing method change on the won record, 409 in the ruled words, and nothing is written',
+    refused.status === 409 && refused.data?.error === CLOSED_WON_PRICING_REFUSAL
+      && k12After.revision_number === k12Before.revision_number && k12After.payload?.pricingMethod === k12Before.payload?.pricingMethod,
+    `${refused.status} ${JSON.stringify(refused.data).slice(0, 200)}; revision ${k12Before.revision_number} -> ${k12After.revision_number}; ${k12Before.payload?.pricingMethod} -> ${k12After.payload?.pricingMethod}`)
+
+  // THE SCREEN AS A PERSON MEETS IT (2b). The Reference panel refreshed its
+  // own copy of the record through a SECOND GET that nothing waits for, and
+  // its lock read that copy: in 1 of 20 runs the GET landed 669ms after the
+  // view was revealed and the switch was live on the won record for 636ms
+  // (.verify/tidy-1/close3/k12-b-sampler-20.txt). THE ORDER IS MADE CERTAIN BY
+  // HOLDING THAT GET until the person has clicked the Reference tab and thirty
+  // frames have been read, so a lock sourced from it is caught every run
+  // rather than on a slow afternoon (K10b's method). The shell's own GET, the
+  // first, is never held: it is what the won banner reads.
+  //
+  // FROM THE FIRST FRAME: a requestAnimationFrame sampler installed BEFORE the
+  // navigation. A frame counts only if a person can see it: the view is not
+  // loading (`.is-loading > * { visibility: hidden }`) and the Reference panel
+  // is shown. The first K12 read the switch's `disabled` while the panel was
+  // hidden, which is what went red on the merged gate.
+  const k12Frames = () => {
+    window.__k12f = []; window.__k12on = true
+    const loop = () => {
+      if (!window.__k12on) return
+      const t = document.querySelector('#ref-root [data-testid="pm-term_quote"]')
+      const c = document.querySelector('#ref-root [data-testid="pm-commercials"]')
+      window.__k12f.push({ t: performance.now(),
+        loading: !!document.getElementById('view-opportunity-detail')?.classList.contains('is-loading'),
+        ref: !document.getElementById('opp-tab-reference')?.classList.contains('hidden'),
+        term: t ? t.disabled : null, comm: c ? c.disabled : null })
+      requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+  }
+  const k12Path = `/api/opportunities/${opp.oppId}`
+  let k12Gets = 0, k12Held = null, k12Released = false
+  const k12Release = () => { if (k12Held && !k12Released) { k12Released = true; void k12Held.continue() } }
+  const onK12Req = (q) => {
+    if (q.method() === 'GET' && new URL(q.url()).pathname === k12Path && ++k12Gets === 2) { k12Held = q; return }
+    void q.continue()
+  }
+  await page.setRequestInterception(true)
+  page.on('request', onK12Req)
+  await page.evaluate(k12Frames)
+  await page.evaluate((id) => navigate('opportunity-detail', id), opp.oppId)
+  const revealed = await sleepless(page, () => (window.__oppLoadsInFlight?.() ?? 1) === 0
+    && !document.getElementById('view-opportunity-detail')?.classList.contains('is-loading'), undefined, 30000)
+  // The person's first act: the Reference tab, where the switch is (PM1).
+  await page.click('#opp-detail-tabs [data-opp-tab="reference"]')
+  const onRef = await sleepless(page, () => !document.getElementById('opp-tab-reference')?.classList.contains('hidden'))
+  const k12n0 = await page.evaluate(() => window.__k12f.length)
+  await sleepless(page, (n) => window.__k12f.length >= n + 30, k12n0, 5000)
+  const heldThrough = !!k12Held && !k12Released
+  k12Release()
+  // Then the panel's own load lands; read on until it has and thirty frames more.
+  await sleepless(page, () => { const f = window.__k12f.at(-1); return f && f.term === true && f.comm === true && (window.__oppLoadsInFlight?.() ?? 1) === 0 }, undefined, 10000)
+  const k12n1 = await page.evaluate(() => window.__k12f.length)
+  await sleepless(page, (n) => window.__k12f.length >= n + 30, k12n1, 5000)
+  const k12All = await page.evaluate(() => { window.__k12on = false; return window.__k12f })
+  page.off('request', onK12Req)
+  k12Release()
+  await page.setRequestInterception(false)
+  const seen = k12All.filter((f) => !f.loading && f.ref && f.term !== null && f.comm !== null)
+  const live = seen.filter((f) => f.term === false || f.comm === false)
+  console.log(`READ  K12: ${k12All.length} frames, ${seen.length} a person could see on the Reference tab; record GETs ${k12Gets}; the panel's own GET held through the reveal ${heldThrough}`)
+  check('K12 precondition: the Reference panel\'s own record GET was held until after the view was revealed and the Reference tab clicked',
+    revealed && onRef && heldThrough, `revealed ${revealed}; on Reference ${onRef}; GETs ${k12Gets}; held ${!!k12Held}`)
+  check('K12: on the Reference tab, the pricing method switch is disabled at every frame a person can see',
+    seen.length > 0 && live.length === 0,
+    `${seen.length} frames seen; ${live.length} with the switch live; first live at ${live.length ? Math.round(live[0].t - seen[0].t) : '--'}ms from the first seen`)
+  // Then the Term quote tab: the won banner, no save, no submit, the won base.
+  await tab('term')
   const wonShown = await sleepless(page, (t) => document.querySelector('#opp-tab-term [data-testid="tq-won"] b')?.textContent.trim() === t, CLOSED_WON_PRICING_REFUSAL)
-  // PM1: the switch is on the Reference tab, and disabled there at Closed Won.
   const lock = await page.evaluate(() => ({
-    term: document.querySelector('#ref-root [data-testid="pm-term_quote"]')?.disabled,
-    comm: document.querySelector('#ref-root [data-testid="pm-commercials"]')?.disabled,
     save: !!document.querySelector('#opp-tab-term [data-testid="tq-save"]'),
     submit: !!document.querySelector('#opp-tab-term [data-testid="tq-submit"]'),
     base: document.querySelector('#opp-tab-term [data-testid="tq-won-base"]')?.textContent.trim(),
   }))
   check('K12: the won banner in the refusal\'s exact words', wonShown)
-  check('K12: the selector disabled, no save, no submit', lock.term === true && lock.comm === true && !lock.save && !lock.submit, JSON.stringify(lock))
+  check('K12: no save, no submit', !lock.save && !lock.submit, JSON.stringify(lock))
   check('K12: the won version\'s frozen Base TCV', lock.base === money(v2row?.frozen_figures?.page?.ask?.baseTcv), `${lock.base} vs ${v2row?.frozen_figures?.page?.ask?.baseTcv}`)
   for (const w of [1240, 1920]) { await page.setViewport({ width: w, height: 1000 }); await page.screenshot({ path: `${SHOT_DIR}/${TAG}-tab-won-${w}.png`, fullPage: true }) }
 
