@@ -3,7 +3,7 @@ import { readSystemDefaults, initialPayload } from '../lib/system-defaults.js';
 import { sendWriteError, sendRefusal } from '../lib/write-errors.js'
 import { appendRecordRevision, SINGLE_KEY_RMW, readExpectedRevision, isStaleWrite } from '../lib/record-revision.js'
 import { isValidMobile } from '../lib/field-validation.js'
-import { issueReferenceNumber, issueAccountNumber } from '../lib/reference-number.js'
+import { issueAccountNumber } from '../lib/reference-number.js'
 import { countryToCode } from '../lib/country-code.js'
 import { REGION_OPTIONS } from '../lib/regions.js'
 // R3: notes and audit are two concerns. One differ, shared with test-beds.js.
@@ -1068,25 +1068,6 @@ export default async function contactsRoutes(app) {
       .eq('stage', 'Qualification')
       .maybeSingle()
 
-    let referenceCode = null
-    if (contact.industry_id) {
-      const { data: industry } = await db
-        .from('industries')
-        .select('short_code')
-        .eq('id', contact.industry_id)
-        .maybeSingle()
-
-      const countryCode = countryToCode(contactPayload.country)
-
-      if (industry && countryCode) {
-        try {
-          referenceCode = await issueReferenceNumber(db, countryCode, industry.short_code)
-        } catch (refErr) {
-          request.log.error({ err: refErr }, 'failed to issue reference number for opportunity created from contact')
-        }
-      }
-    }
-
     // Read before the insert so a defaults table that cannot be read fails the
     // creation rather than silently producing a blank deal.
     const defaults = initialPayload(await readSystemDefaults(db))
@@ -1107,9 +1088,15 @@ export default async function contactsRoutes(app) {
     //
     // account_id is NOT passed: create_opportunity_from_contact reads the
     // Contact's own parent_record_id, because that is a fact the database holds
-    // rather than a value this route computes. The reference code IS passed,
-    // because issuing one increments a counter and has to stay the explicit
-    // call above.
+    // rather than a value this route computes.
+    //
+    // ~~The reference code IS passed, because issuing one increments a counter
+    // and has to stay the explicit call above.~~ SUPERSEDED, TIDY_1 RC (John,
+    // 2026-11-26): that explicit call COMMITTED the counter before this one ran,
+    // so any refusal inside the function burned a code. The function now issues
+    // the code inside its own transaction (20261126000002), from the contact's
+    // own industry; only the country code is passed, because the one mapping is
+    // src/lib/country-code.js. A failed create burns no code.
     //
     // ── DEFAULTS ARE WRITTEN AT CREATION. Round 41 item 1 ────────────
     //
@@ -1136,7 +1123,7 @@ export default async function contactsRoutes(app) {
         customerLead: contactPayload.name ?? null,
         pricingMethod
       },
-      p_reference_code: referenceCode,
+      p_country_code: countryToCode(contactPayload.country),
       p_probability_pct: probDefault?.default_probability_pct ?? null
     })
 
@@ -1305,87 +1292,40 @@ export default async function contactsRoutes(app) {
     }
     const name = supplied || suggested
 
-    let referenceCode = null
-    if (contact.industry_id) {
-      const { data: industry } = await db
-        .from('industries')
-        .select('short_code')
-        .eq('id', contact.industry_id)
-        .maybeSingle()
-
-      const countryCode = countryToCode(contactPayload.country)
-
-      if (industry && countryCode) {
-        try {
-          referenceCode = await issueReferenceNumber(db, countryCode, industry.short_code)
-        } catch (refErr) {
-          request.log.error({ err: refErr }, 'failed to issue reference number for test bed created from contact')
-        }
-      }
-    }
-
-    const { data: record, error: recordErr } = await db
-      .from('records')
-      .insert({
-        record_type: 'test_bed',
-        status: 'Qualification',
-        owner_id: request.user.id,
-        account_id: contact.parent_record_id,
-        industry_id: contact.industry_id ?? null,
-        reference_code: referenceCode
-      })
-      .select()
-      .single()
-
-    if (recordErr) {
-      request.log.error({ err: recordErr }, 'failed to create test bed from contact')
-      return sendWriteError(reply, recordErr)
-    }
-
-    const { error: revErr } = await db
-      .from('record_revisions')
-      .insert({
-        record_id: record.id,
-        revision_number: 1,
-        payload: {
-          name, client_organisation: accountName ?? '', notes: null, accumulated_cost: 0,
-          country: contactPayload.country ?? null,
-          region: contactPayload.region ?? null,
-          // Origin-contact field (Round 2 Phase 1, 2026-08-16): the
-          // client-side person who originated this engagement, per
-          // PROTOTYPE_SPECIFICATION.md Section 6 - documented intent,
-          // never actually auto-populated until now. Set once, here, at
-          // creation; PATCH /test-beds/:id's own freshness check (see
-          // saveTbFields) is what protects it from a later silent
-          // overwrite, not this insert.
-          initialLead: contactPayload.name ?? null
-        },
-        created_by: request.user.id
-      })
-    if (revErr) return sendWriteError(reply, revErr)
-
-    try {
-      await linkContact(db, record.id, contact.id, request.user.id)
-    } catch (err) {
-      request.log.error({ err }, 'failed to link contact to new test bed')
-      return reply.code(500).send({ error: err.message })
-    }
-
-    // ONE audit row, on the NEW bed, naming the contact in its detail. R4
-    // (John 2026-11-22) retired the contact-keyed `created_test_bed` row for
-    // all creators, as R5 of this round did for Opportunity: it was a write on
-    // the contact's history, and its trigger bumped the contact's
-    // record_freshness. Nothing read it (grep of src, frontend, the React tree
-    // and scripts, 2026-11-22).
+    // ── AT AND RC (TIDY_1, John 2026-11-26): ONE TRANSACTION, CODE INSIDE ─────
     //
-    // THE ERROR IS STILL UNCHECKED, and that is queued rather than fixed here
-    // (the brief's Q): this route is five separate writes, not one
-    // transaction, and the atomic-creation rule of record says a creation path
-    // is born atomic via an INVOKER function. Checking this one insert would
-    // turn a missing audit row into a 500 for a bed that already exists.
-    await db.from('audit_log').insert([
-      { record_id: record.id, record_type: 'test_bed', action: 'created_from_contact', actor_id: request.user.id, detail: { contact_id: contact.id, initial_stage: 'Qualification', account_id: contact.parent_record_id } }
-    ])
+    // This route made five separate writes, each its own transaction: the
+    // reference code (which COMMITTED the counter), the record, the revision,
+    // the link and the audit row, whose error was never checked. A failure
+    // after the first burned a code; after the second it left a bed with no
+    // revision; after the third, a bed with no link. The atomic-creation rule
+    // of record says a creation path is born atomic via a SECURITY INVOKER
+    // function, so all five are now ONE call to create_test_bed_from_contact
+    // (supabase/migrations/20261126000001), which issues the code inside its
+    // own transaction. Any refusal rolls back everything, the counter included.
+    //
+    // The country code is passed because the one country-to-code mapping is
+    // src/lib/country-code.js; the industry segment and the account are read
+    // by the function from the contact itself, never accepted. The preconditions
+    // above (a qualified contact, an account, the name rules) stay here, where
+    // they answer with their own status codes.
+    const { data: record, error: createErr } = await db.rpc('create_test_bed_from_contact', {
+      p_contact_id: contact.id,
+      p_payload: {
+        name, client_organisation: accountName ?? '', notes: null, accumulated_cost: 0,
+        country: contactPayload.country ?? null,
+        region: contactPayload.region ?? null,
+        // Origin-contact field (Round 2 Phase 1, 2026-08-16): the client-side
+        // person who originated this engagement, set once, here, at creation.
+        initialLead: contactPayload.name ?? null
+      },
+      p_country_code: countryToCode(contactPayload.country)
+    })
+
+    if (createErr) {
+      request.log.error({ err: createErr }, 'failed to create test bed from contact')
+      return sendWriteError(reply, createErr)
+    }
 
     return reply.code(201).send(record)
   })

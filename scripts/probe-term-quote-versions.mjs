@@ -28,7 +28,7 @@ import { readFileSync } from 'node:fs'
 import { api, ApiError } from './api-client.mjs'
 import { freshOpportunity, tearDown, admin } from './fixtures.mjs'
 import { readTermState } from '../src/lib/term-params.js'
-import { termQuoteValue, settingsChanged } from '../src/lib/term-quote.js'
+import { termQuoteValue, settingsChanged, termQuoteWrite } from '../src/lib/term-quote.js'
 import { payloadsDiffer } from '../src/lib/payload-diff.js'
 import { CLOSED_WON_PRICING_REFUSAL } from '../src/lib/pricing-keys.js'
 import { catalogToRates } from '../src/lib/base-costs.js'
@@ -73,8 +73,12 @@ try {
   const rev = async (id) => (await payloadOf(id)).latest_revision_number
   const badMethod = await tryApi('PATCH', `/opportunities/${term.oppId}`, { payload: { pricingMethod: 'cost-up' }, expected_revision: await rev(term.oppId) })
   check('C2: PATCH refuses an unknown pricingMethod', badMethod.status === 400, `${badMethod.status}`)
-  const put = await tryApi('PATCH', `/opportunities/${term.oppId}`, { payload: { termQuote: QUOTE }, expected_revision: await rev(term.oppId) })
-  check('C2: PATCH takes termQuote', put.status === 200, `${put.status} ${put.data?.error ?? ''}`)
+  // TIDY_1 CT1: a quote carrying its own term is refused, by the route, in the
+  // ruled sentence; the quote with its term as duration is taken.
+  const shaped = await tryApi('PATCH', `/opportunities/${term.oppId}`, { payload: { termQuote: QUOTE }, expected_revision: await rev(term.oppId) })
+  check('CT1: PATCH refuses a termQuote that carries a term of its own (400, Contract Duration named)', shaped.status === 400 && /Contract Duration/.test(shaped.data?.error ?? ''), `${shaped.status} ${shaped.data?.error ?? ''}`)
+  const put = await tryApi('PATCH', `/opportunities/${term.oppId}`, { payload: termQuoteWrite(QUOTE), expected_revision: await rev(term.oppId) })
+  check('C2: PATCH takes termQuote, its term as duration', put.status === 200 && put.data?.payload?.duration === QUOTE.termMonths && !('termMonths' in (put.data?.payload?.termQuote ?? { termMonths: 1 })), `${put.status} ${put.data?.error ?? ''}`)
   const head = await payloadOf(term.oppId)
   check('C3: the headline is the quote\'s Base TCV on today\'s settings', head.total_contract_value === expected.tcv && expected.tcv > 0,
     `route ${head.total_contract_value}, engine on today's settings ${expected.tcv}`)
@@ -127,7 +131,8 @@ try {
   const commInputs = { ...commPayload, ssNew: 10, duration: 36, targetMargin: 30 }
   const wonComm = await take(comm.oppId, { inputs: commInputs, rates: frozenRates(resolveRates(commInputs, LIVE)), reason: `${TAG} commercials after the win`, expected_revision: await rev(comm.oppId) })
   check('C9: a Commercials version on a Closed Won record is 409 in the ruled wording, nothing written', wonComm.status === 409 && wonComm.data?.error === CLOSED_WON_PRICING_REFUSAL && commBefore === await fp(comm.oppId), `${wonComm.status} ${wonComm.data?.error ?? ''}`)
-  const wonPatch = await tryApi('PATCH', `/opportunities/${term.oppId}`, { payload: { termQuote: { ...QUOTE, termMonths: 60 } }, expected_revision: await rev(term.oppId) })
+  // TIDY_1 CT1: a term change is a duration change.
+  const wonPatch = await tryApi('PATCH', `/opportunities/${term.oppId}`, { payload: termQuoteWrite({ ...QUOTE, termMonths: 60 }), expected_revision: await rev(term.oppId) })
   check('C9: a termQuote change on a Closed Won record is 409 in the ruled wording', wonPatch.status === 409 && wonPatch.data?.error === CLOSED_WON_PRICING_REFUSAL, `${wonPatch.status} ${wonPatch.data?.error ?? ''}`)
 } finally {
   await tearDown(`${TAG}-t`)

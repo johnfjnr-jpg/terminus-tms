@@ -43,6 +43,62 @@ export function termQuoteValue(termQuote, params) {
   return { tcv: contractValueOfCents(quote.tcvNetCents), quote, refusal: null }
 }
 
+// ── CT1: ONE STORED CONTRACT DURATION (TIDY_1, John 2026-11-26) ──────────
+//
+// `payload.duration` is the ONE term of an opportunity. Reference, Commercials
+// and the Term quote ladder all write it. So the record's `termQuote` stores
+// NO term of its own (none at the top, none in a fee-mode deal adjustment),
+// and the engine input is COMPOSED from the two at read time, here, once.
+// Every reader of a record's quote (the tab, the headline, pricingChanged)
+// calls recordTermQuote; every writer calls termQuoteWrite. A version keeps
+// `termMonths` in its frozen inputs, because a version is a snapshot of what
+// was priced.
+//
+// A quote written before CT1 still carries a `termMonths`. It is IGNORED, not
+// rewritten: the one data change CT1 needed was D2, made by its owner.
+//
+// A BLANK DURATION IS A QUOTE WITH NO TERM (termMonths null), which the
+// engine refuses in its own words. Never a default (Architecture 11).
+
+const blank = (v) => v === undefined || v === null || v === ''
+const durationOf = (payload) => (blank(payload?.duration) ? null : Number(payload.duration))
+const isFee = (deal) => !!deal && typeof deal === 'object' && 'monthlyFee' in deal
+
+/** The engine input a record's term quote prices as: its quote at its Contract Duration. Null when it holds no quote. */
+export function recordTermQuote(payload) {
+  const tq = payload?.termQuote
+  if (!tq || typeof tq !== 'object') return null
+  const months = durationOf(payload)
+  const { termMonths: _stored, ...rest } = tq
+  const out = { ...rest, termMonths: months }
+  if (isFee(rest.dealAdjustment)) {
+    const { termMonths: _feeStored, ...deal } = rest.dealAdjustment
+    out.dealAdjustment = { ...deal, termMonths: months }
+  }
+  return out
+}
+
+/** What a term quote input writes on the record: the quote with no term, and the term as Contract Duration. */
+export function termQuoteWrite(input) {
+  const { termMonths, ...quote } = input ?? {}
+  if (isFee(quote.dealAdjustment)) {
+    const { termMonths: _fee, ...deal } = quote.dealAdjustment
+    quote.dealAdjustment = deal
+  }
+  return { termQuote: quote, duration: blank(termMonths) ? null : termMonths }
+}
+
+const CT1_REFUSAL = 'A term quote carries no term of its own: the term is the deal\'s Contract Duration (duration). Send the term as duration.'
+
+/** The server's refusal of a termQuote that carries a term of its own (CT1), or null. */
+export function termQuoteShapeRefusal(termQuote) {
+  if (!termQuote || typeof termQuote !== 'object') return null
+  if ('termMonths' in termQuote) return CT1_REFUSAL
+  const deal = termQuote.dealAdjustment
+  if (deal && typeof deal === 'object' && 'termMonths' in deal) return CT1_REFUSAL
+  return null
+}
+
 /**
  * "Settings changed since saved" (spec 14.5): the stored snapshot against
  * today's parameters, VALUE BY VALUE. Never a timestamp: a batch takes effect by

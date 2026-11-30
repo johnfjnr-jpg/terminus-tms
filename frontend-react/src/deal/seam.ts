@@ -54,6 +54,12 @@ export interface DealFormSeam {
   freezeCurrentState(): Promise<FrozenState>
   /** Restore asks this before overwriting, and prompts rather than discarding. */
   hasUnsavedChanges(): boolean
+  /**
+   * TIDY_1 PM3: put the form back to its saved values, the strip's own Reset.
+   * Asked by the method switch, once the person has accepted the one
+   * dialogue, before it hides this tab.
+   */
+  discardUnsaved(): void
   readContractorMilestones(): ContractorMilestone[]
   populateForm(payload: Record<string, unknown>): void
   recompute(): unknown
@@ -90,6 +96,10 @@ export function makeSeam(src: SeamSources): DealFormSeam {
 
   return {
     hasUnsavedChanges,
+    // The same hydrate Reset uses (DealPanel's strip): the saved baseline,
+    // through populate. Nothing is written; the form simply reads clean.
+    discardUnsaved: () => { const b = src.getBaseline(); if (b) src.populate(b) },
+
 
     async freezeCurrentState(): Promise<FrozenState> {
       // SAVE FIRST, THEN READ. The order is the whole point of folding these

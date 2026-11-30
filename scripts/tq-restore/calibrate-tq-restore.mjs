@@ -99,7 +99,7 @@ const RUNS = [
   { id: 'UNREG_TERM', only: 'GUARD', edits: [[TQ, "  useEffect(() => shell.registerDirtySource('term_quote', () => editedRef.current), [shell])\n", '']],
     want: (t) => failed(t, 'GUARD Term quote: navigating to another record asks') && passed(t, 'GUARD Commercials: navigating to another record asks'),
     expect: 'FAIL GUARD Term quote: navigating..., while GUARD Commercials passes' },
-  { id: 'RESTORE_WRITE', only: 'TR', edits: [[TQ, '      seam.populateForm(d.inputs ?? {})\n', '      seam.populateForm(d.inputs ?? {})\n      await patch(opp.id, { payload: { termQuote: d.inputs } })\n']],
+  { id: 'RESTORE_WRITE', only: 'TR', edits: [[TQ, '      seam.populateForm(d.inputs ?? {})\n', '      seam.populateForm(d.inputs ?? {})\n      await patch(opp.id, { payload: termQuoteWrite(d.inputs) })\n']],
     want: (t) => failed(t, 'TR-1: and nothing written'), expect: 'FAIL TR-1: and nothing written' },
   { id: 'TERM_ALLKINDS', only: 'LIST', edits: [[TQ, "versions={versions.filter((v) => v.kind === 'term_quote')}", 'versions={versions}']],
     want: (t) => failed(t, "LIST: the Term quote tab lists the record's term versions only"), expect: "FAIL LIST: the Term quote tab lists the record's term versions only" },

@@ -11,8 +11,23 @@
 // did for `terminusStaffCache`.
 import type { FieldDescriptor } from '../field-row/types'
 import { formatDate as fmtDate } from '../../../src/lib/format-dates.js'
+import { REGIONS, isListedCountry, regionOfCountry, customCountryText } from '../../../src/lib/country-regions.js'
+import { durationOptions, isOfferedTerm } from '../../../src/lib/contract-duration.js'
 
-export const REGION_OPTIONS = ['Americas', 'Europe & UK', 'Middle East', 'APAC', 'Africa']
+// ONE list of regions: the shared module's, which the table's check holds too.
+export const REGION_OPTIONS = [...REGIONS]
+
+/**
+ * TIDY_1 (John 2026-11-26): what the Reference rows need beyond the record.
+ * `method` decides Contract Duration's editor (CT); `terms` is the TERMS
+ * setting and `countries` the country_regions table, each null until loaded.
+ */
+export interface ReferenceContext {
+  method: 'term_quote' | 'commercials'
+  terms: number[] | null
+  countries: { country: string, region: string }[] | null
+}
+const NO_CONTEXT: ReferenceContext = { method: 'commercials', terms: null, countries: null }
 export const OPP_TYPE_OPTIONS = ['Terminus Led', 'Tender']
 
 /** A7: the flag is a DIRECT INPUT on the surface, not one of the 21 rows. */
@@ -72,18 +87,75 @@ export const todayIso = (now: Date): string => now.toISOString().slice(0, 10)
  * read-only, against 21 and 5 with it off).
  */
 export function referenceFields(
-  src: ReferenceSource, sameAsAccount: boolean, now: Date,
+  src: ReferenceSource, sameAsAccount: boolean, now: Date, ctx: ReferenceContext = NO_CONTEXT,
 ): FieldDescriptor[] {
   const p = src.payload
   const staffField = (name: string, label: string): FieldDescriptor =>
     ({ name, label, value: str(p[name]), options: src.staff })
 
+  // ── CR1: A COUNTRY IS A COMBOBOX OVER country_regions ─────────────────
+  // Only a listed country can be chosen; a stored value the list does not hold
+  // reads "custom: <text>" with a warning, and nothing rewrites it. Until the
+  // list has loaded the row is still the combobox (the door and the census
+  // are unchanged) with nothing to pick, and shows the stored name as itself
+  // (displayValueFor: a value `unlisted` declares readable).
+  const countryField = (name: string, label: string): FieldDescriptor => {
+    const value = str(p[name])
+    const list = ctx.countries
+    return {
+      name, label, value, editor: 'combobox',
+      options: (list ?? []).map((r) => r.country),
+      unlisted: customCountryText,
+      hint: (v) => {
+        if (!list) return null
+        if (v && !isListedCountry(list, v)) return { text: 'Not in the country list. Choose one to replace it.', warn: true }
+        const region = v !== value ? regionOfCountry(list, v) : null
+        return region ? { text: `Region updated to ${region}.` } : null
+      },
+    }
+  }
+  // CR2: Region is filled from Country and stays editable.
+  const regionField = (name: string, label: string, countryKey: string): FieldDescriptor => ({
+    name, label, value: str(p[name]), options: REGION_OPTIONS,
+    hint: (_v, valueOf) => {
+      const c = valueOf(countryKey)
+      if (!c || !ctx.countries) return null
+      return isListedCountry(ctx.countries, c)
+        ? { text: 'Filled from Country. You can change it.' }
+        : { text: 'Kept as stored.' }
+    },
+  })
+
+  // ── CT: CONTRACT DURATION BY METHOD ─────────────────────────────────────
+  // Term pricing: a dropdown of TERMS, "<n> years (<m> months)", and a stored
+  // duration not in TERMS reads "custom: <m> months" until chosen. Custom: any
+  // number of months. Until TERMS has loaded a term-priced row reads, it does
+  // not offer a free box it would then take away.
+  const durationField = (): FieldDescriptor => {
+    const value = str(p.duration)
+    if (ctx.method === 'term_quote') {
+      const terms = ctx.terms
+      if (!terms) return { name: 'duration', label: 'Contract Duration', value, readOnly: true, suffix: value ? 'months' : undefined }
+      return {
+        name: 'duration', label: 'Contract Duration', value, options: durationOptions(terms, value),
+        hint: (v) => (v === '' || isOfferedTerm(terms, v)
+          ? { text: 'Same term as the Term quote tab.' }
+          : { text: 'Term quotes price only the offered terms. Choose one.', warn: true }),
+      }
+    }
+    return {
+      name: 'duration', label: 'Contract Duration', value, inputMode: 'numeric', suffix: 'months',
+      hint: () => ({ text: 'Any number of months on a Custom-priced deal.' }),
+    }
+  }
+
   const addressRow = (name: string, label: string, i: number): FieldDescriptor =>
     sameAsAccount
       // B5: the ACCOUNT's value, live, and read-only. Not copied.
       ? { name, label, value: str(src.account?.[ACCOUNT_SHIPPING_KEYS[i]]), readOnly: true }
-      : { name, label, value: str(p[name]),
-          ...(name === 'commRegion' ? { options: REGION_OPTIONS } : {}) }
+      : name === 'commCountry' ? countryField(name, label)
+      : name === 'commRegion' ? regionField(name, label, 'commCountry')
+      : { name, label, value: str(p[name]) }
 
   return [
     // The header. Rendered by its own markup in the vanilla; a row here.
@@ -94,8 +166,9 @@ export function referenceFields(
     staffField('commercial', 'Comm. Auth'),
     staffField('technical', 'Tech. Auth'),
     staffField('legal', 'Legal Auth'),
-    { name: 'region', label: 'Region', value: str(p.region), options: REGION_OPTIONS },
-    { name: 'country', label: 'Country', value: str(p.country) },
+    // CR: Country before Region (the order is the panel's; these are data).
+    countryField('country', 'Country'),
+    regionField('region', 'Region', 'country'),
 
     // ref-customer-rows
     { name: 'customerLead', label: 'Client Lead', value: str(p.customerLead) },
@@ -115,8 +188,9 @@ export function referenceFields(
     { name: 'estGoLive', label: 'Est. Go Live', editor: 'date',
       value: str(p.estGoLive), min: todayIso(now) },
     { name: 'actualGoLive', label: 'Actual Go Live', editor: 'date', value: str(p.actualGoLive) },
-    { name: 'duration', label: 'Contract Duration (months)',
-      value: str(p.duration), inputMode: 'numeric', suffix: 'months' },
+    // CT: by method. The label loses "(months)": on Term pricing the choice
+    // reads in years and months, and on Custom the suffix says months.
+    durationField(),
 
     // ref-opptype-row and the summary
     { name: 'oppType', label: 'Opportunity Type', value: str(p.oppType), options: OPP_TYPE_OPTIONS },

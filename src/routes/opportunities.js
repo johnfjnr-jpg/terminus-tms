@@ -16,8 +16,9 @@ import { WRITABLE_NUMERIC_KEYS, isStorableNumeric } from '../lib/numeric-payload
 import { headlineTcv, weightedValue, issuedMajor, workingVersionOf, approvedVersionOf, wonHeadline, wonVersionsOf } from '../lib/opportunity-headline.js'
 // TERM_QUOTES P6: today's term settings, read once per request, for a term record's headline.
 import { readTermParams } from '../lib/term-params.js'
-import { PRICING_METHODS } from '../lib/pricing-method.js'
-import { paymentBasisText } from '../lib/term-quote.js'
+import { PRICING_METHODS, pricingLabelOf } from '../lib/pricing-method.js'
+import { readCountryRegions, unlistedCountryRefusal, withListedSpelling } from '../lib/country-regions.js'
+import { paymentBasisText, termQuoteShapeRefusal } from '../lib/term-quote.js'
 import { WON_STAGE } from '../lib/pricing-keys.js'
 // R-L4a: the link and the scope word, imported rather than restated.
 import { linkApprovalsToVersions, VERSION_SCOPE } from '../lib/version-approval.js'
@@ -454,6 +455,9 @@ export default async function opportunitiesRoutes(app) {
         payload: headlinePayload,
       })),
       working_version: workingVersionOf((latestVer?.data ?? [])[0] ?? null, headlinePayload),
+      // TIDY_1 HD: the header's eighth figure, composed here through the one
+      // reader so the strip prints it and decides nothing.
+      pricing_label: pricingLabelOf(headlinePayload),
       account,
       key_contacts
     }
@@ -694,6 +698,12 @@ export default async function opportunitiesRoutes(app) {
       && (typeof payload.termQuote !== 'object' || Array.isArray(payload.termQuote))) {
       return reply.code(400).send({ error: 'termQuote must be an object, or null when there is no quote' })
     }
+    // TIDY_1 CT1: the term is Contract Duration, so a quote that carries a term
+    // of its own is refused rather than stored and silently ignored.
+    if ('termQuote' in payload) {
+      const shape = termQuoteShapeRefusal(payload.termQuote)
+      if (shape) return reply.code(400).send({ error: shape })
+    }
     // Real bug found and fixed (2026-08-15), same shape and same scan as
     // PATCH /test-beds/:id: these fields had a writable key but zero
     // value validation. Client-side now uses <input type="date">/
@@ -910,6 +920,21 @@ export default async function opportunitiesRoutes(app) {
     }
 
     const db = createUserClient(request.jwt)
+
+    // TIDY_1 CR1 (John 2026-11-26): only a country from the list can be
+    // saved, on either Country key. Asked only when the write carries one, so
+    // a stored custom value is never refused by an unrelated save, and a blank
+    // clears the field. Through the one reader GET /country-regions serves.
+    if ('country' in payload || 'commCountry' in payload) {
+      let countries
+      try { countries = await readCountryRegions(db) }
+      catch (err) { return reply.code(500).send({ error: err.message }) }
+      const refused = unlistedCountryRefusal(countries, payload)
+      if (refused) return reply.code(400).send({ error: refused })
+      // CR1a: and it is stored as the table spells it, whatever the case or
+      // accents it was sent in (John 2026-11-26).
+      Object.assign(payload, withListedSpelling(countries, payload))
+    }
 
     const { data: record, error: recordErr } = await db
       .from('records')

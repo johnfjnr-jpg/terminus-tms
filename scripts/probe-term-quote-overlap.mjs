@@ -30,6 +30,7 @@ import { api } from './api-client.mjs'
 import { freshOpportunity, tearDown, admin } from './fixtures.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { readTermState } from '../src/lib/term-params.js'
+import { termQuoteWrite } from '../src/lib/term-quote.js'
 
 const args = process.argv.slice(2)
 const TAG = args.find((a) => !a.startsWith('--')) ?? 'tqlay'
@@ -53,7 +54,7 @@ let browser
 try {
   // The record's quote and a draft, through the routes (the system's path).
   let r = await latest()
-  must({ error: (await api('PATCH', `/opportunities/${opp.oppId}`, { payload: { termQuote: QUOTE }, expected_revision: r.revision_number })).status === 200 ? null : { message: 'termQuote PATCH' } }, 'quote')
+  must({ error: (await api('PATCH', `/opportunities/${opp.oppId}`, { payload: termQuoteWrite(QUOTE), expected_revision: r.revision_number })).status === 200 ? null : { message: 'termQuote PATCH' } }, 'quote')
   r = await latest()
   const draft = (await api('POST', `/opportunities/${opp.oppId}/deal-sheet-versions`, { kind: 'term_quote', inputs: QUOTE, reason: `${TAG} draft`, expected_revision: r.revision_number })).data
 
@@ -141,12 +142,11 @@ try {
   await page.click('#opp-tab-term [data-testid="tp-tab-quote"]')
   await measure('quote', () => !!document.querySelector('#opp-tab-term [data-testid="tp-panel-quote"]'))
 
-  r = await latest()
-  await api('PATCH', `/opportunities/${opp.oppId}`, { payload: { pricingMethod: 'commercials' }, expected_revision: r.revision_number })
-  await open()
-  await measure('inactive', () => !!document.querySelector('#opp-tab-term [data-testid="pm-inactive"]'))
-  r = await latest()
-  await api('PATCH', `/opportunities/${opp.oppId}`, { payload: { pricingMethod: 'term_quote' }, expected_revision: r.revision_number })
+  // TIDY_1 PM2 (John 2026-11-26) RETIRES the 'inactive' state measured here:
+  // on a Custom-priced deal the Term quote tab is not shown at all, so this
+  // pane has no "Not in use" line and nothing to overprint. The Reference
+  // tab, where the switch now lives, is swept by scripts/tidy-1/probe-view.mjs.
+
 
   // The win: an issued version, an approved raise into Closed Won, the stage.
   r = await latest()

@@ -10,11 +10,25 @@ import { shellServices } from '../shell-services'
 import { TermPricingView } from '../term-pricing/TermPricingView'
 import { formFromInput, inputFromForm, DEFAULT_TERM_FORM } from '../term-pricing/form'
 import type { TermQuoteForm } from '../term-pricing/form'
-import { TermQuoteHost, CommercialsMethodHost } from '../term-quote/TermQuoteTab'
+import { TermQuoteHost } from '../term-quote/TermQuoteTab'
 import type { TermOpp } from '../term-quote/TermQuoteTab'
 import { TermAskBlock, WhatChangedBlock, MethodChangedBlock } from '../approval-term'
 import { tqParams, TQ1_INPUTS } from '../../../scripts/tests/fixtures/term-quote-params.mjs'
 import { CLOSED_WON_PRICING_REFUSAL } from '../../../src/lib/pricing-keys.js'
+import { termQuoteWrite, termQuoteValue, quoteFigures, centsMoney } from '../../../src/lib/term-quote.js'
+
+// ── F and F1 (TIDY_1, John 2026-11-26): FIGURES FROM THE ENGINE, NEVER TYPED ─
+// The won fixture was hand-typed at 3,978,240 and 45.3%, a band-count error
+// (spec 11.9). Its figures are now the ENGINE's on the fixture params, built the
+// way a frozen ask is (quoteFigures over the priced quote), so they cannot drift
+// from the calculation again (Verification 20, a number a test expects).
+const WON_Q = { units: { safesight: 80, air_quality: 0, hemir: 0 }, termMonths: 96, paymentStructure: 'opex' }
+const WON_PRICED = termQuoteValue(WON_Q, tqParams()) as { quote: { tcvNetCents: string } }
+const WON_ASK = quoteFigures(WON_PRICED.quote) as { baseTcv: number, margin: string }
+const WAS_PRICED = termQuoteValue(TQ1_INPUTS, tqParams()) as { quote: { tcvNetCents: string } }
+const WON_BASE = centsMoney(WON_PRICED.quote.tcvNetCents) as string
+const WAS_BASE = centsMoney(WAS_PRICED.quote.tcvNetCents) as string
+const WON_DELTA = `+${centsMoney(BigInt(WON_PRICED.quote.tcvNetCents) - BigInt(WAS_PRICED.quote.tcvNetCents))}`
 
 // jsdom has no ResizeObserver (the screen's fitted figures use one) and does
 // not declare the act environment; both are this test's to supply.
@@ -73,7 +87,8 @@ function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
 const click = async (el: HTMLElement | null) => { await act(async () => { el!.click() }); for (let i = 0; i < 3; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)) }) }
 
 const termOpp = (over: Partial<TermOpp> = {}): TermOpp => ({
-  id: 'opp-1', status: 'Proposal', payload: { pricingMethod: 'term_quote', termQuote: TQ1_INPUTS },
+  // TIDY_1 CT1: the record as the system now writes it, its term as duration.
+  id: 'opp-1', status: 'Proposal', payload: { pricingMethod: 'term_quote', ...termQuoteWrite(TQ1_INPUTS) },
   working_version: 'V0.2', approved_version: null, won_version: null, ...over,
 })
 
@@ -122,33 +137,31 @@ describe('V3: the Term Pricing screen in bound mode', () => {
 
 // ── The tab ─────────────────────────────────────────────────────────────
 
-describe('V2: the pricing method selector and the inactive tab', () => {
-  test('a Commercials-priced deal: the Term quote tab shows only the bar and the line', async () => {
+// ── V2 IS SUPERSEDED BY TIDY_1 PM1 AND PM2 (John 2026-11-26) ────────────
+// The bar on both pricing tabs and the "Not in use" line are gone; the one
+// switch is on the Reference tab (tidy-1-view.test.tsx asserts it), and an
+// inactive pricing tab is not shown. What remains to assert HERE is what must
+// be GONE from this tab, each beside a companion that the tab rendered
+// (Verification 14), and what an inactive tab still renders: nothing.
+describe('PM1 and PM2 on the Term quote tab (superseding V2)', () => {
+  test('a term-priced deal: the tab renders its quote, and no method bar', async () => {
+    const { api } = recordingApi()
+    await mount(<TermQuoteHost opp={termOpp()} api={api as never} patch={async () => ({ ok: true })} reload={() => {}} navToken={1} />, api)
+    expect(q('[data-testid="tq-version"]')).not.toBeNull()
+    expect(q('[data-testid="pm-bar"]')).toBeNull()
+    expect(q('[data-testid="pm-term_quote"]')).toBeNull()
+  })
+
+  test('a Custom-priced deal: the (hidden) tab renders no quote and no "Not in use" line', async () => {
     const { api } = recordingApi()
     await mount(<TermQuoteHost opp={termOpp({ payload: {} })} api={api as never} patch={async () => ({ ok: true })} reload={() => {}} navToken={1} />, api)
-    expect(text('[data-testid="pm-inactive"] .pm-inactive-head')).toBe('Not in use. This deal is priced by Commercials.')
+    expect(q('[data-testid="tq-tab"]')).not.toBeNull()
+    expect(q('[data-testid="pm-inactive"]')).toBeNull()
     expect(q('[data-testid="tq-version"]')).toBeNull()
     expect(q('[data-testid="term-pricing"]')).toBeNull()
   })
-
-  test('choosing a method writes pricingMethod, through the record\'s patch', async () => {
-    const { api } = recordingApi()
-    const patches: unknown[] = []
-    let reloaded = 0
-    await mount(<TermQuoteHost opp={termOpp({ payload: {} })} api={api as never} patch={async (_id, b) => { patches.push(b); return { ok: true } }}
-      reload={() => { reloaded++ }} navToken={1} />, api)
-    await click(q('[data-testid="pm-term_quote"]'))
-    expect(patches).toEqual([{ payload: { pricingMethod: 'term_quote' } }])
-    expect(reloaded).toBe(1)
-  })
-
-  test('the Commercials tab on a term-priced deal: the artboard 3 line, and its pane marked inactive', async () => {
-    await mount(<CommercialsMethodHost opp={termOpp()} patch={async () => ({ ok: true })} reload={() => {}} />, recordingApi().api)
-    expect(text('[data-testid="pm-inactive"] .pm-inactive-head')).toBe('Not in use. This deal is priced by Term quote.')
-    expect(text('[data-testid="pm-inactive"] .pg-item-note')).toBe('To price it bottom-up instead, choose Commercials above. The term quote stays saved, so you can switch back. Whichever method you submit next becomes a new major version, and approval starts again.')
-    expect(document.getElementById('opp-tab-commercial')?.getAttribute('data-pricing-inactive')).toBe('true')
-  })
 })
+
 
 describe('V3: the version card on the second seam', () => {
   test('Save version saves the record\'s quote first, then takes a term version of it', async () => {
@@ -230,16 +243,17 @@ describe('V4: a draft reopened after the settings moved', () => {
 })
 
 describe('V6: Closed Won', () => {
-  test('the selector disabled, the refusal\'s exact words, the won version\'s frozen figures, no save or submit', async () => {
-    const won = { id: 'w', kind: 'term_quote' as const, label: 'V2.0', inputs: { units: { safesight: 80 }, termMonths: 96 }, ask: { baseTcv: 3978240, margin: '45.3' }, basis: 'OPEX' }
+  // PM1: the selector this test once found disabled is on the Reference tab
+  // now, and disabled there at Closed Won (tidy-1-view.test.tsx, and the
+  // host's `disabled` from the record's stage).
+  test('the refusal\'s exact words, the won version\'s frozen figures, no save or submit', async () => {
+    const won = { id: 'w', kind: 'term_quote' as const, label: 'V2.0', inputs: WON_Q, ask: { baseTcv: WON_ASK.baseTcv, margin: WON_ASK.margin }, basis: 'OPEX' }
     const { api } = recordingApi()
     await mount(<TermQuoteHost opp={termOpp({ status: 'Closed Won', won_version: won })} api={api as never} patch={async () => ({ ok: true })} reload={() => {}} navToken={1} />, api)
     expect(text('[data-testid="tq-won"] b')).toBe(CLOSED_WON_PRICING_REFUSAL)
-    expect((q('[data-testid="pm-term_quote"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((q('[data-testid="pm-commercials"]') as HTMLButtonElement).disabled).toBe(true)
     expect(q('[data-testid="tq-save"]')).toBeNull()
     expect(q('[data-testid="tq-submit"]')).toBeNull()
-    expect(text('[data-testid="tq-won-base"]')).toBe('3,978,240.00')
+    expect(text('[data-testid="tq-won-base"]')).toBe(WON_BASE)
     expect((q('[data-testid="tq-won-units-safesight"]') as HTMLInputElement).disabled).toBe(true)
   })
 })
@@ -267,11 +281,11 @@ describe('V5, CF2: the approval page for a term version', () => {
     const html = renderToStaticMarkup(<WhatChangedBlock baselineLabel="V1.0" underReviewLabel="V2.0" note="n" rows={[
       { key: 'units.safesight', label: 'SafeSight units', before: '60', after: '80', changed: true, delta: null },
       { key: 'cpi', label: 'CPI', before: 'None', after: 'None', changed: false, delta: null },
-      { key: 'baseTcv', label: 'Base TCV', before: '3,414,000.00', after: '3,978,240.00', changed: true, delta: '+564,240.00' },
+      { key: 'baseTcv', label: 'Base TCV', before: WAS_BASE, after: WON_BASE, changed: true, delta: WON_DELTA },
     ]} />)
     expect(html).toContain('class="tq-same" data-testid="tq-changed-cpi"')
     expect(html).toContain('class="tq-chg" data-testid="tq-changed-units.safesight"')
-    expect(asText(html)).toContain('Base TCV 3,414,000.00 3,978,240.00 +564,240.00')
+    expect(asText(html)).toContain(`Base TCV ${WAS_BASE} ${WON_BASE} ${WON_DELTA}`)
     expect(asText(html)).toContain('V1.0 approved V2.0 under review')
   })
 

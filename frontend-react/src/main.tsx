@@ -24,7 +24,10 @@ import { assessSeries, lensRollupAt } from '../../src/lib/lens-rollup.js'
 import * as radar from '../../src/lib/radar.js'
 import { validateFactoringTermAgainstDuration } from '../../src/lib/system-defaults.js'
 import { closedWonPricingRefusal, WON_STAGE } from '../../src/lib/pricing-keys.js'
-import { TermQuoteHost, CommercialsMethodHost } from './term-quote/TermQuoteTab'
+import { TermQuoteHost } from './term-quote/TermQuoteTab'
+import { applyPricingTabs, methodOfRecord } from './term-quote/pricingTabs'
+import { paintHeldMethod, reconcileLoad } from './reference/shownMethod'
+import { reconcileStatusLoad } from './record/shownStatus'
 import type { TermOpp } from './term-quote/TermQuoteTab'
 
 // ── WHAT THIS BUNDLE DOES THIS ROUND, AND NOTHING ELSE ───────────────────
@@ -62,6 +65,10 @@ interface OppRecord {
   status?: string
   payload?: Record<string, unknown>
   opportunity_details?: { test_bed_cost?: number }
+  /** The revision the load carries: the pricing method's reconcile reads it. */
+  latest_revision_number?: number
+  /** The record's freshness stamp: the held status (record/shownStatus.ts) is ordered by it. */
+  freshness_at?: string | null
 }
 
 declare global {
@@ -139,6 +146,8 @@ declare global {
     initOpportunityReferencePanel?: (opp: OppRecord) => void
     initOpportunityTermQuote?: (opp: OppRecord) => void
     initOpportunityPricingMethod?: (opp: OppRecord) => void
+    /** The header has just rendered for record `id`: paint the held pricing method over it. */
+    paintHeldPricingMethod?: (id: string) => void
     initOpportunityDealVersions?: (o: { opportunityId: string, seam: DealFormSeam, won?: boolean }) => void
     oppPatch?: (id: string, body: unknown) => Promise<{ ok: boolean, status?: number, data?: unknown }>
     dealFormSeam?: DealFormSeam
@@ -344,7 +353,9 @@ window.initOpportunityDealPanel = function (opp: OppRecord): void {
     // TQ_RESTORE G1: the form's unsaved edits on the shell's one leave guard,
     // asked through the seam at the moment of leaving. A new record's panel
     // registers under the same name and so replaces the last one's.
-    shellServices.registerDirtySource('commercials', () => seam.hasUnsavedChanges())
+    // TIDY_1 PM3: with its discard, so a method switch that hides this tab can
+    // really throw its edits away once the person accepts the dialogue.
+    shellServices.registerDirtySource('commercials', () => seam.hasUnsavedChanges(), () => seam.discardUnsaved())
     window.initOpportunityDealVersions?.({ opportunityId: opp.id, seam, won: opp.status === WON_STAGE })
   }
 
@@ -433,6 +444,7 @@ window.initOpportunityReferencePanel = function (opp: OppRecord): void {
   // The `#ref-vanilla` block this used to hide was REMOVED in the hygiene
   // round, 2026-09-21. Hiding markup that no longer exists is a no-op that
   // reads as a live coupling.
+  reconcileStatusLoad(opp.id, opp.status, opp.freshness_at, opp.latest_revision_number)
   if (refRoot && refOppId === opp.id) { refReload?.(); return }
   refOppId = opp.id
   if (!refRoot) refRoot = createRoot(container)
@@ -457,9 +469,7 @@ window.initOpportunityReferencePanel = function (opp: OppRecord): void {
 // probe's K8). The host now takes a newly saved quote itself, and only when
 // the screen holds no unsaved edit.
 const TERM_CONTAINER = 'term-quote-root'
-const METHOD_CONTAINER = 'opp-pricing-method-commercial'
 let termRoot: Root | null = null
-let methodRoot: Root | null = null
 let termNav = 0
 const termApi = (m: string, p: string, b?: unknown) => window.api!(m, p, b) as Promise<{ ok: boolean, status?: number, data?: unknown }>
 const termPatch = (id: string, body: unknown) => window.oppPatch!(id, body)
@@ -470,6 +480,10 @@ window.initOpportunityTermQuote = function (opp: OppRecord): void {
   if (!container) return
   if (!termRoot) termRoot = createRoot(container)
   termNav++
+  // THE ONE WRITER OF THE HELD STATUS (John's K12 ruling, 2026-11-30): the
+  // shell's load, before either reader renders from it. The Reference panel's
+  // init repeats it with the same record, which agrees and changes nothing.
+  reconcileStatusLoad(opp.id, opp.status, opp.freshness_at, opp.latest_revision_number)
   const rec = opp as unknown as TermOpp
   termRoot.render(
     <StrictMode>
@@ -483,16 +497,23 @@ window.initOpportunityTermQuote = function (opp: OppRecord): void {
   )
 }
 
+// ── TIDY_1 PM1 AND PM2 (John 2026-11-26) SUPERSEDE TERM_QUOTES V2 ─────────
+//
+// The method bar on both pricing tabs is gone: the one switch is on the
+// Reference tab (ReferencePanel, Key Dates). What this init does now is PM2:
+// show only the record's active pricing tab, through the one reader. app.js
+// still calls it on every load, so the name is kept rather than a second
+// call site added.
+//
+// AND THE LOAD IS RECONCILED AGAINST AN ACCEPTED WRITE FIRST (John's ruling on
+// the switch finding, 2026-11-27; shownMethod.ts): a reload may not flip the
+// tabs back to a method the record's own accepted write has left, and one that
+// disagrees is reported rather than shown.
 window.initOpportunityPricingMethod = function (opp: OppRecord): void {
-  const container = document.getElementById(METHOD_CONTAINER)
-  if (!container) return
-  if (!methodRoot) methodRoot = createRoot(container)
-  methodRoot.render(
-    <StrictMode>
-      <CommercialsMethodHost opp={opp as unknown as TermOpp} patch={termPatch} reload={termReload(opp.id)} />
-    </StrictMode>,
-  )
+  applyPricingTabs(document, reconcileLoad(opp.id,
+    methodOfRecord(opp.payload as Record<string, unknown> | undefined), opp.latest_revision_number))
 }
+window.paintHeldPricingMethod = function (id: string): void { paintHeldMethod(document, id) }
 
 const VERSION_CONTAINER = 'deal-version-root'
 const VANILLA_CARD = 'deal-version-vanilla'

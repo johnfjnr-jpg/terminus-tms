@@ -70,6 +70,36 @@ export function useFieldRows(fields: FieldDescriptor[], subject?: string | null)
   const latest = useRef(byName)
   latest.current = byName
 
+  // ── A DRAFT THAT WAS SAVED IS NOT AN EDIT. TIDY_1, found by the probe ────
+  //
+  // A draft stays in the store after its save, where it equals the new
+  // original and reads clean. When ANOTHER writer then moves the original (the
+  // Term quote tab writes `duration` since CT1; another person; a script), that
+  // old draft reappeared as "1 change", and the next Save wrote it back over
+  // the other writer's value, silently. So when a field's original moves, a
+  // draft that still equals the PREVIOUS original is dropped: it was never the
+  // person's change, it was the value they had already saved. A draft that
+  // differs from the previous original IS an unsaved edit and is kept.
+  //
+  // In render, like the subject reset above, so the first paint after the move
+  // is already right; the update is functional and re-checks its condition.
+  const prevOrig = useRef<Map<string, string> | null>(null)
+  if (prevOrig.current) {
+    const stale: [string, string][] = []
+    for (const f of fields) {
+      const before = prevOrig.current.get(f.name)
+      if (before !== undefined && before !== f.value && drafts[f.name] === before) stale.push([f.name, before])
+    }
+    if (stale.length) {
+      setDrafts((d) => {
+        const next = { ...d }
+        for (const [n, before] of stale) if (next[n] === before) delete next[n]
+        return next
+      })
+    }
+  }
+  prevOrig.current = new Map(fields.map((f) => [f.name, f.value]))
+
   const origOf = useCallback((name: string) => latest.current.get(name)?.value ?? '', [])
   const valueOf = useCallback(
     (name: string) => (name in drafts ? drafts[name] : origOf(name)), [drafts, origOf])

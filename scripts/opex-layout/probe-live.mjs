@@ -60,8 +60,9 @@ try {
     await p.waitForFunction(() => !document.querySelector('.wrap.is-loading'), { timeout: 40000 })
     await p.evaluate(() => new Promise((r) => setTimeout(r, 1200)))
     await p.evaluate(() => {
-      const el = [...document.querySelectorAll('#view-opportunity-detail .detail-tab')]
-        .find((x) => x.textContent.trim() === 'Commercials')
+      // By the tab's KEY, not its label: TIDY_1 PM2 renamed the label
+      // "Custom pricing" and the label-matched click found nothing.
+      const el = document.querySelector('#view-opportunity-detail .detail-tab[data-opp-tab="commercial"]')
       el?.click()
     })
     await p.evaluate(() => new Promise((r) => setTimeout(r, 2200)))

@@ -171,7 +171,7 @@ export function VersionCardHost({ opportunityId, seam, api, registerReload, won 
       // are a quote, not a Commercials form, so they are never poured into it.
       // L2 keeps term rows off this card; the refusal stays for any caller.
       if (data.kind === 'term_quote') {
-        throw new Error(`${data.label ?? 'That version'} is a term quote version, so it cannot be restored into Commercials.`)
+        throw new Error(`${data.label ?? 'That version'} is a term quote version, so it cannot be restored into Custom pricing.`)
       }
       seam.populateForm(data.inputs ?? {})
       seam.recompute()

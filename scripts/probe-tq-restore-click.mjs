@@ -207,7 +207,8 @@ try {
     const stripShown = await sleepless(page, (r) => !!document.querySelector(`${r} [data-testid="stmt-unsaved"]`), T, 5000)
     const vBefore = (await versionsOf(TF.oppId)).length
     await page.click(`${T} [data-testid="stmt-save"]`).catch(() => {})
-    const saved8096 = await pollUntil(async () => { const t = (await latestRev(TF.oppId)).payload?.termQuote; return t?.units?.safesight === 80 && t?.termMonths === 96 })
+    // TIDY_1 CT1: the term is the record's Contract Duration; the quote stores none.
+    const saved8096 = await pollUntil(async () => { const p = (await latestRev(TF.oppId)).payload; return p?.termQuote?.units?.safesight === 80 && p?.duration === 96 && !('termMonths' in p.termQuote) })
     await settled()
     check('S: an edit shows "Modified, not saved"; Save changes writes termQuote and takes no version', stripShown && !!saved8096 && (await versionsOf(TF.oppId)).length === vBefore, `strip ${stripShown}, saved ${!!saved8096}`)
     const fp = await fingerprint(TF.oppId)
@@ -233,7 +234,7 @@ try {
     await sleepless(page, (a) => document.querySelector(`${a[0]} [data-testid="tp-p-base"]`)?.textContent.trim() === a[1], [T, money(priced(Q(60, 120)))], 8000)
     await page.click(`${T} [data-testid="stmt-save"]`).catch(() => {})
     const kept = await pollUntil(async () => (await latestRev(TF.oppId)).payload?.termQuote?.units?.safesight === 60)
-    check('TR-1: Save changes after the Restore: the record holds V1.0\'s 60/120, no version taken', !!saved8096 && !!kept && (await latestRev(TF.oppId)).payload.termQuote.termMonths === 120 && (await versionsOf(TF.oppId)).length === vBefore)
+    check('TR-1: Save changes after the Restore: the record holds V1.0\'s 60/120, no version taken', !!saved8096 && !!kept && (await latestRev(TF.oppId)).payload.duration === 120 && (await versionsOf(TF.oppId)).length === vBefore)
     await settled()
   }
 

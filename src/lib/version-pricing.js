@@ -80,6 +80,7 @@
 import { payloadsDiffer, changedKeys } from './payload-diff.js';
 import { CATALOG_ONLY_RATE_KEYS } from './rate-resolution.js';
 import { pricingMethodOf, versionKindOf } from './pricing-method.js';
+import { recordTermQuote } from './term-quote.js';
 
 /**
  * The keys a version freezes from the catalog and the record never stores.
@@ -161,7 +162,9 @@ export function pricingChanged(version, recordPayload) {
     if (!inputs || typeof inputs !== 'object' || !Object.keys(inputs).length) {
       return { changed: false, keys: [], comparable: false };
     }
-    const changed = payloadsDiffer({ termQuote: recordPayload.termQuote ?? null }, { termQuote: inputs });
+    // TIDY_1 CT1: the record's quote is composed with its Contract Duration,
+    // so a duration change moves the record off its version.
+    const changed = payloadsDiffer({ termQuote: recordTermQuote(recordPayload) }, { termQuote: inputs });
     return { changed, keys: changed ? ['termQuote'] : [], comparable: true };
   }
   const was = decisionState(version.inputs);

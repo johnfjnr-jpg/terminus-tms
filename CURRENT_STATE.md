@@ -12,8 +12,8 @@ Contains no environment variable, key or token, and no client data. Records
 appear as counts by status only, never by name or reference code, because
 this file is uploaded into chat sessions.
 
-- Generated at: `2026-11-25T10:44:03.446Z`
-- Git commit: `075e312fac159f7addf9a309a56f66992a9f76b0`
+- Generated at: `2026-11-30T01:29:31.974Z`
+- Git commit: `10e20c27ebe00c6cfe7cac69dd40a3539aa53fa7`
 - Working tree at generation: `clean`
 
 Staleness has two parts, and both must hold for this file to be current:
@@ -55,16 +55,16 @@ CLAUDE.md build discipline 13. These console settings are MITIGATIONS, not the c
 
 ## React workspace
 
-- Committed bundle: `frontend-react/dist/terminus-react.js`, 660,036 bytes
-- sha256: `e6bc393d697e719757560987858bf52be6ff4e2fbe21412c13e9c14e3d3ce421`
-- React suite: 1519/1519 pass, 0 fail
+- Committed bundle: `frontend-react/dist/terminus-react.js`, 668,335 bytes
+- sha256: `6c2884b03ec03770d9b0daa53c1d82ec98cbf6fa8e7b6996b4ce9da085636cf8`
+- React suite: 1574/1574 pass, 0 fail
 
 ## Tags
 
 | tag | published commit | date | commits from `HEAD` | local agrees |
 |---|---|---|---|---|
-| `controls-complete` | `56b516e` | 2026-08-29 | 1310 | yes |
-| `reshape-complete` | `3499884` | 2026-08-29 | 1281 | yes |
+| `controls-complete` | `56b516e` | 2026-08-29 | 1354 | yes |
+| `reshape-complete` | `3499884` | 2026-08-29 | 1325 | yes |
 
 ## `stage_definitions`
 
@@ -518,36 +518,36 @@ _None._
 
 ## Record counts by type and status
 
-135 live, 134453 soft deleted, 134588 rows in total.
+131 live, 138803 soft deleted, 138934 rows in total.
 
 | record_type | status | live | soft deleted |
 |---|---|---|---|
 | account | Active | 0 | 6 |
-| account | active | 7 | 1845 |
-| contact | Active | 0 | 3894 |
+| account | active | 7 | 1866 |
+| contact | Active | 0 | 4029 |
 | contact | Nurture | 0 | 17 |
-| contact | Qualified | 12 | 15000 |
+| contact | Qualified | 12 | 15509 |
 | contact | Unqualified | 5 | 770 |
-| document | approved | 65 | 6351 |
+| document | approved | 65 | 6531 |
 | document | draft | 0 | 5 |
 | document | received | 1 | 78 |
 | opportunity | Closed Lost | 0 | 20 |
-| opportunity | Closed Won | 2 | 212 |
-| opportunity | Evaluation | 0 | 359 |
+| opportunity | Closed Won | 2 | 413 |
+| opportunity | Evaluation | 0 | 366 |
 | opportunity | Negotiating | 1 | 16 |
-| opportunity | Proposal | 3 | 2186 |
-| opportunity | Qualification | 7 | 13171 |
-| opportunity | Solution Alignment | 7 | 1682 |
+| opportunity | Proposal | 2 | 2232 |
+| opportunity | Qualification | 4 | 13739 |
+| opportunity | Solution Alignment | 7 | 1713 |
 | test_bed | Closed | 5 | 9 |
 | test_bed | Installation and Commissioning | 1 | 35 |
 | test_bed | Monitoring and Analysis | 0 | 2 |
 | test_bed | Pre-Site Assessment | 0 | 8 |
-| test_bed | Qualification | 4 | 1692 |
+| test_bed | Qualification | 4 | 1720 |
 | test_bed | Review and Completion | 1 | 0 |
 | test_bed | Site Assessment | 1 | 17 |
 | unit | Active | 0 | 1 |
 | unit | Installed | 4 | 19 |
-| unit | Planned | 9 | 25088 |
+| unit | Planned | 9 | 25867 |
 | unit | Removed | 0 | 1 |
 
 ### Test fixture record types
@@ -558,20 +558,20 @@ row by row, and are included in the totals above.
 
 | distinct `harness_*` record types | live rows | soft deleted rows |
 |---|---|---|
-| 7644 | 0 | 61969 |
+| 7869 | 0 | 63814 |
 
 No harness record type holds a live row; every fixture row is soft deleted.
 
 ## `approvals`
 
-5779 rows, of which 3 carry a null `stage`.
+5929 rows, of which 3 carry a null `stage`.
 
 | decision | track | rows | null stage |
 |---|---|---|---|
-| approved | Commercial | 2814 | 0 |
-| approved | Legal | 1636 | 1 |
+| approved | Commercial | 2915 | 0 |
+| approved | Legal | 1664 | 1 |
 | approved | Senior | 3 | 2 |
-| approved | Technical | 1320 | 0 |
+| approved | Technical | 1341 | 0 |
 | rejected | Commercial | 1 | 0 |
 | rejected | Finance | 4 | 0 |
 | rejected | Legal | 1 | 0 |
@@ -613,7 +613,7 @@ than written as a literal list, so its members are not enumerable here.
 
 ## Registered routes
 
-82 routes. Prefixes parsed from `src/server.js`, paths from each route module.
+83 routes. Prefixes parsed from `src/server.js`, paths from each route module.
 
 | method | path | auth | source |
 |---|---|---|---|
@@ -637,6 +637,7 @@ than written as a literal list, so its members are not enumerable here.
 | POST | `/api/contacts/:id/qualify` | authenticated | `src/routes/contacts.js` |
 | GET | `/api/contacts/:id/test-bed-name-suggestion` | authenticated | `src/routes/contacts.js` |
 | GET | `/api/contacts/creation-requirements` | authenticated | `src/routes/contacts.js` |
+| GET | `/api/country-regions` | authenticated | `src/routes/country-regions.js` |
 | GET | `/api/deal-sheet-versions/:vid` | authenticated | `src/routes/deal-sheet-versions.js` |
 | POST | `/api/deal-sheet-versions/:vid/issue` | authenticated | `src/routes/deal-sheet-versions.js` |
 | POST | `/api/deal-sheet-versions/:vid/restore` | authenticated | `src/routes/deal-sheet-versions.js` |
@@ -702,7 +703,7 @@ than written as a literal list, so its members are not enumerable here.
 
 ## Migrations, in filename order
 
-136 files in `supabase/migrations/`.
+140 files in `supabase/migrations/`.
 
 1. `20260801000000_initial_schema.sql`
 2. `20260802000000_lead_opportunity.sql`
@@ -840,6 +841,10 @@ than written as a literal list, so its members are not enumerable here.
 134. `20261122000001_create_opportunity_from_any_visible_contact.sql`
 135. `20261123000001_record_revisions_name_trigram_index.sql`
 136. `20261124000001_record_revisions_name_trigram_fastupdate_off.sql`
+137. `20261126000001_create_test_bed_is_one_transaction.sql`
+138. `20261126000002_create_opportunity_issues_its_own_code.sql`
+139. `20261126000003_country_regions.sql`
+140. `20261126000004_country_regions_iso_seed.sql`
 
 ## Seed files, in application order
 

@@ -28,7 +28,7 @@ import { WON_STAGE } from './pricing-keys.js';
 import { contractValueOf } from './contract-value.js';
 // TERM_QUOTES: the term quote's value through its one gateway (R-TP1), and the
 // method and kind through their one reading.
-import { termQuoteValue, quoteFigures } from './term-quote.js';
+import { termQuoteValue, quoteFigures, recordTermQuote } from './term-quote.js';
 import { pricingMethodOf, versionKindOf } from './pricing-method.js';
 // R-L4a: the evaluator the ENFORCEMENT calls, asked rather than re-derived.
 import { versionApprovalState, wasSigned } from './version-approval.js';
@@ -71,7 +71,8 @@ export function totalContractValue(payload, catalog, testBedCost = 0) {
  */
 export function headlineTcv(payload, { catalog = null, termParams = null, testBedCost = 0 } = {}) {
   if (pricingMethodOf(payload) === 'term_quote') {
-    return termParams ? termQuoteValue(payload?.termQuote, termParams).tcv : null;
+    // TIDY_1 CT1: the record's quote at its Contract Duration, composed once.
+    return termParams ? termQuoteValue(recordTermQuote(payload), termParams).tcv : null;
   }
   return catalog ? totalContractValue(payload, catalog, testBedCost) : null;
 }

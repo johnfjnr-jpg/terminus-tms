@@ -247,7 +247,15 @@ export interface ShellServices {
    * moment of leaving, never cached. Returns the unregister. A shell with no
    * registry gets a no-op: the surface still works, it is simply not guarded.
    */
-  registerDirtySource(name: string, isDirty: () => boolean): () => void
+  registerDirtySource(name: string, isDirty: () => boolean, discard?: () => void): () => void
+  /**
+   * TIDY_1 PM3: is this ONE source holding unsaved edits, asked now? The
+   * method switch asks it of the pricing tab it is about to hide. A shell
+   * with no registry answers false: nothing is known to be lost.
+   */
+  isSourceDirty(name: string): boolean
+  /** TIDY_1 PM3: throw that source's unsaved edits away, through its own discard. */
+  discardSource(name: string): void
 }
 
 export interface ChangeReasonOptions {
@@ -287,7 +295,9 @@ type ShellWindow = Window & {
   staleWriteHtml?: (recordId: string, kind?: string) => string
   contactReturnView?: () => 'contacts' | 'leads'
   openDiscardConfirm?: (proceed: () => void) => void
-  tmsRegisterDirtySource?: (name: string, isDirty: () => boolean) => () => void
+  tmsRegisterDirtySource?: (name: string, isDirty: () => boolean, discard?: () => void) => () => void
+  tmsSourceDirty?: (name: string) => boolean
+  tmsDiscardSource?: (name: string) => void
   /** R2 option B: frontend/anchor-popup.js, loaded before the bundle. */
   TerminusAnchor?: {
     show?: (opts: unknown) => void
@@ -432,8 +442,16 @@ export const shellServices: ShellServices = {
     if (typeof fn === 'function') { fn(proceed); return }
     proceed()
   },
-  registerDirtySource(name: string, isDirty: () => boolean): () => void {
+  registerDirtySource(name: string, isDirty: () => boolean, discard?: () => void): () => void {
     const fn = w().tmsRegisterDirtySource
-    return typeof fn === 'function' ? fn(name, isDirty) : () => {}
+    return typeof fn === 'function' ? fn(name, isDirty, discard) : () => {}
+  },
+  isSourceDirty(name: string): boolean {
+    const fn = w().tmsSourceDirty
+    return typeof fn === 'function' ? !!fn(name) : false
+  },
+  discardSource(name: string): void {
+    const fn = w().tmsDiscardSource
+    if (typeof fn === 'function') fn(name)
   },
 }

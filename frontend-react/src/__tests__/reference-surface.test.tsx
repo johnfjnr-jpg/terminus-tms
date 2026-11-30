@@ -306,9 +306,12 @@ describe('R: the rows render per the census', () => {
   test('R5 the bar shows a COUNT across rows (finding 3\'s ruling)', async () => {
     await mount()
     expect(must('[data-testid="edit-bar"]').hasAttribute('hidden')).toBe(true)
-    await click(display('country'))
+    // TIDY_1 CR1: Country is a combobox now and only a LISTED choice becomes a
+    // draft, so free text is typed into City, which is still free text. The
+    // claim is about what the save carries, not about the field.
+    await click(display('commCity'))
     await act(async () => {
-      const i = must('[data-testid="input-country"]') as HTMLInputElement
+      const i = must('[data-testid="input-commCity"]') as HTMLInputElement
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!
         .set!.call(i, 'Malaysia')
       i.dispatchEvent(new Event('input', { bubbles: true }))
@@ -759,14 +762,15 @@ describe('K: key contacts', () => {
       sel.value = ''
       sel.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    await click(display('country'))
+    // TIDY_1 CR1: free text goes into City; Country takes only a listed choice.
+    await click(display('commCity'))
     await act(async () => {
-      const i = must('[data-testid="input-country"]') as HTMLInputElement
+      const i = must('[data-testid="input-commCity"]') as HTMLInputElement
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!
-        .set!.call(i, 'Malaysia')
+        .set!.call(i, 'Kuala Lumpur')
       i.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await click(must('[data-testid="save-all"]'))
-    expect(onSave).toHaveBeenCalledWith({ country: 'Malaysia' })
+    expect(onSave).toHaveBeenCalledWith({ commCity: 'Kuala Lumpur' })
   })
 })

@@ -1573,7 +1573,10 @@
          Weighted Amount is COMPUTED (TCV x probability) and never stored, per
          Architecture 2, and it is computed server-side beside the list's own
          column so the banner and the table cannot disagree. -->
-    <div id="opp-headline" class="opp-headline"></div>
+    <!-- TIDY_1 HD: the wrapper is the strip's query container, so the grid can
+         ask how wide IT is (four by two, or one row of eight where eight fit)
+         rather than how wide the window is. -->
+    <div class="opp-headline-wrap"><div id="opp-headline" class="opp-headline"></div></div>
     <!-- FROZEN_FIGURES R-FF4: whose figures the headline shows on a Closed Won
          record. OUTSIDE the grid on purpose: inside it the sentence became an
          eighth cell and wrapped to a row of its own (found in the build's
@@ -1612,7 +1615,11 @@
       <!-- TERM_QUOTES V1 (John 2026-11-20): the Term quote tab, second, before
            Commercials. The landing tab stays Reference. -->
       <button class="detail-tab" data-opp-tab="term">Term quote</button>
-      <button class="detail-tab" data-opp-tab="commercial">Commercials</button>
+      <!-- TIDY_1 PM2: only the active pricing tab is shown, and this one is
+           labelled "Custom pricing". A DISPLAY rename (Architecture 6): the key
+           stays `commercial`. The bundle hides whichever of the two is not in
+           use, per record (applyPricingTabs). -->
+      <button class="detail-tab" data-opp-tab="commercial">Custom pricing</button>
       <!-- Round 25 Phase 4: the ninth tab. Static, like Reference and
            Commercials; the stage tabs after it are generated per record and
            renderOppStageTabs removes only [data-opp-stage-tab] buttons, so
@@ -1740,10 +1747,10 @@
     </div>
 
     <div class="detail-tab-panel hidden" id="opp-tab-commercial">
-      <!-- TERM_QUOTES V2: the pricing method selector, first in the pane. When
-           Term quote is in use the pane shows only this host (the attribute
-           its component sets, and one CSS rule, hide the rest). -->
-      <div id="opp-pricing-method-commercial" class="pm-host"></div>
+      <!-- TIDY_1 PM1 (John 2026-11-26) SUPERSEDES TERM_QUOTES V2: the pricing
+           method switch is on the Reference tab, in Key Dates, and this pane is
+           shown only on a Custom-priced deal (PM2), so it carries no selector
+           and no "not in use" line. -->
       <!-- ── THE TOP STRIP. Round 41, shape B, ruled by the business ────────
            Margin and cash recovery are two different questions and the screen
            answered the first loudly and the second in a footnote. Closing cash

@@ -105,6 +105,7 @@ export function FieldRow({ field, rows }: { field: FieldDescriptor; rows: FieldR
             ? <>{displayValueFor(field)}{field.suffix ? <span className="field-row-suffix"> {field.suffix}</span> : null}</>
             : <span className="field-row-placeholder">{field.placeholder ?? EMPTY_DISPLAY}</span>}
         </div>
+        <RowHint field={field} value={field.value} valueOf={rows.valueOf} />
       </div>
     )
   }
@@ -276,6 +277,20 @@ export function FieldRow({ field, rows }: { field: FieldDescriptor; rows: FieldR
             contact-detail.js:520. So this is a NEW design rather than a
             recovery, and the vanilla is not its reference. */}
       </div>
+      <RowHint field={field} value={rows.valueOf(field.name)} valueOf={rows.valueOf} />
     </div>
   )
+}
+
+/**
+ * TIDY_1 CR and CT: the row's hint line, OUTSIDE both halves so it reads the
+ * same whether the row is open or closed, asked with the LIVE value so it
+ * follows a draft. Display only.
+ */
+function RowHint({ field, value, valueOf }: {
+  field: FieldDescriptor, value: string, valueOf: (name: string) => string
+}) {
+  const h = field.hint?.(value, valueOf) ?? null
+  if (!h) return null
+  return <div className={`field-row-hint${h.warn ? ' is-warn' : ''}`} data-testid={`hint-${field.name}`}>{h.text}</div>
 }

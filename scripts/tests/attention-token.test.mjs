@@ -256,6 +256,12 @@ const AMBER_FAMILY = [
   // raised signal's chip on the approval page (a discount, or below the floor).
   '.tq-status-warn',
   '.tq-chip.tq-chip-flag',
+  // TIDY_1 CR1 and CT (John 2026-11-26): a Reference row's warning hint, the
+  // mockup's amber line under a stored Country not in the list ("Not in the
+  // country list. Choose one to replace it.") and under a term-priced duration
+  // not in TERMS. The mockup's amber is #e9c46a; this token is the estate's
+  // one attention amber and nothing was minted.
+  '.field-row-hint.is-warn',
 ]
 
 // Most listed selectors carry ONE `var(--attention)`. `.btn-attention` carries

@@ -159,6 +159,8 @@ export function shellServices(
     setContactReturnView: () => {},
     confirmDiscard: (proceed: () => void) => { proceed() },
     registerDirtySource: () => () => {},
+    isSourceDirty: () => false,
+    discardSource: () => {},
     ...over,
   }
 }

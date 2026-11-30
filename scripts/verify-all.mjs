@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { gateVerdict, skipsInside } from './lib/gate-verdict.mjs'
 import { stageEcho } from './lib/stage-echo.mjs'
 import { scratchRecipe } from './lib/puppeteer.mjs'
+import { browserPreflight } from './lib/browser-preflight.mjs'
 
 // ── THE GATE RUNS WHEN IT IS EXECUTED, NEVER WHEN IT IS IMPORTED. G4 ─────
 //
@@ -504,6 +505,19 @@ export const STAGES = [
     needsBrowser: true,
   },
   {
+    // TIDY_1 view (John 2026-11-26): PM1 to PM3, CT, HD, CR1 and CR2 from the
+    // click, every effect read back from the database; the method switch over
+    // unsaved edits both ways; the type-ahead; the PATCH refusal of an
+    // unlisted country; and the 1240..1920 sweep that MEASURES whether the
+    // header's eight figures fit one row.
+    required: true,
+    name: 'browser reference view',
+    cmd: ['node', ['--env-file=.env', 'scripts/tidy-1/probe-view.mjs']],
+    needs: 'the dev server on :3000, a live session-ref.json AND a scratch browser',
+    needsSession: true,
+    needsBrowser: true,
+  },
+  {
     // CREATE_FROM_ANY_CONTACT R9 (John 2026-11-22): a non-owner creates an
     // Opportunity and a Test Bed from somebody else's contact, from the list
     // and from the contact's own screen; nothing is written on the contact or
@@ -632,6 +646,15 @@ export const STAGES = [
 // and that is measured here and reported at the boundary.
 
 function runGate() {
+  // GP (TIDY_1, John 2026-11-26): no usable browser, no gate. Asked BEFORE any
+  // stage, so a run that could never be green costs seconds, not minutes, and
+  // creates no fixtures. See scripts/lib/browser-preflight.mjs.
+  const browser = browserPreflight(process.env)
+  if (!browser.ok) {
+    console.error(`GATE NOT STARTED: ${browser.why}`)
+    process.exit(2)
+  }
+
   if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true })
 
   const transcript = []

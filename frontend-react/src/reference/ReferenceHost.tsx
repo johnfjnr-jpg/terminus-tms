@@ -2,7 +2,7 @@
 //
 // What the panel does not do: fetch, save, or know about routes. This holds
 // those, the same split the version card uses.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ReferencePanel } from './ReferencePanel'
 import { SAME_AS_ACCOUNT } from './descriptors'
 import type { ReferenceSource } from './descriptors'
@@ -18,6 +18,12 @@ import { note, prepend, type Note } from '../contact/notes'
 // cannot hold different opinions about when a reason is required.
 // Verification 20, and one better than the vanilla: no bridge in between.
 import { closeDateNeedsReason } from '../../../src/lib/opportunity-dates.js'
+import { pricingMethodOf } from '../../../src/lib/pricing-method.js'
+import { WON_STAGE } from '../../../src/lib/pricing-keys.js'
+import type { ReferencePricing } from './ReferencePanel'
+import { switchPricingMethod, type Method } from './pricingSwitch'
+import { acceptMethod, shownMethod, shownMethodReport, shownMethodVersion, subscribeShownMethod } from './shownMethod'
+import { shownStatus, shownStatusVersion, subscribeShownStatus } from '../record/shownStatus'
 
 interface OppLike {
   id: string
@@ -81,6 +87,71 @@ export function ReferenceHost({ opp, registerReload }: {
     })()
     return () => { live = false }
   }, [shell])
+
+  // ── TIDY_1: THE TERMS SETTING AND THE COUNTRY LIST ──────────────────────
+  // Read once per mount, each the route its own owner serves: TERMS from
+  // GET /term-pricing (the Term quote tab's own read), the countries from
+  // GET /country-regions (the list the PATCH refuses against). A failed read
+  // leaves null, which the rows show as read-only rather than as an empty
+  // choice (CT, CR1).
+  const [terms, setTerms] = useState<number[] | null>(null)
+  const [countries, setCountries] = useState<{ country: string, region: string }[] | null>(null)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const r = await shell.api<{ settings?: { TERMS?: unknown } }>('GET', '/api/term-pricing')
+      const t = r.ok ? r.data?.settings?.TERMS : null
+      if (live) setTerms(Array.isArray(t) ? t.map(Number) : null)
+    })()
+    void (async () => {
+      const r = await shell.api<{ country: string, region: string }[]>('GET', '/api/country-regions')
+      if (live) setCountries(r.ok && Array.isArray(r.data) ? r.data : null)
+    })()
+    return () => { live = false }
+  }, [shell])
+
+  // ── PM1 AND PM3: THE METHOD SWITCH ──────────────────────────────────────
+  // It writes `pricingMethod` alone, through the record's one writer, and
+  // reloads the page so the header (HD), the shown pricing tab (PM2) and this
+  // tab's duration editor (CT) all follow. Over unsaved edits on the tab it is
+  // about to hide, the one dialogue asks first (switchPricingMethod).
+  //
+  // THE METHOD SHOWN, AND THE ONE A CLICK IS JUDGED AGAINST, IS THE ACCEPTED
+  // WRITE'S (John's ruling on the switch finding, 2026-11-27; shownMethod.ts).
+  // The loaded payload is only the fallback when no write of this record is
+  // held. The reload that follows a write may not flip it back.
+  useSyncExternalStore(subscribeShownMethod, shownMethodVersion)
+  const method = shownMethod(opp.id, pricingMethodOf(record.payload ?? {}) as Method)
+  const methodReport = shownMethodReport(opp.id)
+  const [methodBusy, setMethodBusy] = useState(false)
+  const [methodError, setMethodError] = useState<string | null>(null)
+  const writeMethod = async (m: Method) => {
+    setMethodBusy(true); setMethodError(null)
+    try {
+      const r = await window.oppPatch!(opp.id, { payload: { pricingMethod: m } })
+      if (!r.ok) {
+        // Refused: nothing is accepted, so the display stays on the old method
+        // and only the error shows.
+        setMethodError((r.data as { error?: string } | undefined)?.error ?? 'The pricing method could not be changed.')
+        return
+      }
+      // Accepted: the switch, the tab and the header show what the write
+      // RETURNED, before the switch enables (the `finally` below).
+      const done = r.data as { payload?: Record<string, unknown>, revision_number?: unknown } | undefined
+      acceptMethod(document, opp.id, pricingMethodOf(done?.payload ?? {}) as Method, done?.revision_number)
+      window.loadOpportunityDetail?.(opp.id)
+    } finally { setMethodBusy(false) }
+  }
+  // THE CLOSED WON LOCK READS THE WON BANNER'S SOURCE (John's K12 ruling,
+  // 2026-11-30; record/shownStatus.ts). Not `record.status`: this panel's own
+  // copy refreshes through a second GET nothing waits for, and in 1 of 20 runs
+  // it left the switch live on a won record for 636ms after the view showed.
+  useSyncExternalStore(subscribeShownStatus, shownStatusVersion)
+  const pricing: ReferencePricing = {
+    method, terms, countries, busy: methodBusy, error: methodError ?? methodReport,
+    disabled: shownStatus(opp.id, record.status) === WON_STAGE,
+    onChoose: (m) => switchPricingMethod(shell, method, m, writeMethod),
+  }
 
   // STABLE IDENTITY, and it is load-bearing rather than an optimisation: a
   // fresh object here rebuilds every descriptor on every render, which
@@ -245,6 +316,7 @@ export function ReferenceHost({ opp, registerReload }: {
         links={links}
         closeMoves={source.payload.closeMoves}
         oppId={opp.id}
+        pricing={pricing}
         onSave={(c) => { void onSave(c) }}
         onChanged={() => { void load() }}
         notes={
