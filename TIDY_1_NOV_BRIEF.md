@@ -271,3 +271,28 @@ SEQUENCE: commit the mockup; D2 check; tests fail first; build PM, CT, HD, CR; c
 >    - deal-panel-per-record.test.tsx timed out once in a full React run (5,421ms against 5,000ms).
 >
 > Do not run git push. Pushes are John's alone.
+
+## Pushed (John, 2026-11-30)
+
+John pushed `main`: origin/main is `82ba48a25d82ef583f551fc1b3ae686747a4fea6` (`f371a1f..82ba48a`, fast-forward). Confirmed after `git fetch origin`: local `main` and `origin/main` both read `82ba48a`, working tree clean.
+
+The instruction, appended verbatim:
+
+> TIDY_1: PUSHED by John, 2026-11-30. origin/main = 82ba48a25d82ef583f551fc1b3ae686747a4fea6 (f371a1f..82ba48a, fast-forward).
+>
+> 1. git fetch origin; confirm local main and origin/main both read 82ba48a, working tree clean. Stay on main.
+> 2. Record the push in the brief through scripts/edit.mjs, with the queue for the next round in this order:
+>    1. teardown-scoping headroom statement timeout (17.9s, 19.9s, 23.0s readings)
+>    2. K10 start: the door sweep disables the pricing switch in the DOM while React renders it enabled (k10-cause-read.diff)
+>    3. other readers of opp.status still use their own copy
+>    4. multiple record GETs per switch, the 2.5s reload, the revision holder moving backwards on a stale load
+>    5. residue script 1000-row cap, retire the B detector, same-value revision on a won record, opex-layout probe-live, deal-panel-per-record test timeout, prototype term-quote-tab artboards 4 and 6 carry 3,978,240 (correct: 4,026,624.00)
+> 3. Commit that docs change only. Report the commit hash and STOP. Do not push; I'll give John the command after I read it.
+
+### The queue for the next round, in John's order
+
+1. **The `teardown-scoping` headroom probe statement timeout.** Readings: passed at 17,927ms (`35e5a29`) and 19,894ms (`82ba48a`), failed at 22,983ms (`9ac1f52`), and an earlier failure at 24,835ms. Evidence: `.verify/tidy-1/close3/gate-branch.txt`, `gate-merged.txt`, `gate-merged-database.txt`, `gate-merged-2.txt`.
+2. **K10 start: the door sweep disables the pricing switch in the DOM while React renders it enabled.** 1 of 20 by the corrected current-fiber read: DOM disabled, React's prop false, all three terms false, no classes. The writer is inferred (the one-way `disabled` in `frontend/app.js` about line 2303), not measured. Evidence: `.verify/tidy-1/close3/k10-start-20-second.txt`, `k10-start-2/`; the read itself is `.verify/tidy-1/close3/k10-cause-read.diff`, uncommitted.
+3. **Other readers of `opp.status` still use their own copy:** the Commercials version panel's `won`, and `main.tsx`'s Closed Won refusal. The server refuses with 409, so no data risk.
+4. **Multiple record GETs per switch, the 2.5s reload, and the revision holder moving backwards on a stale load** (409 then retry).
+5. **The residue script's 1000-row cap; retire the B detector; a same-value pricingMethod PATCH on a won record appends an identical revision** (`.verify/tidy-1/close3/k12-a-server.txt`, revision 1 to 2, payload unchanged); **opex-layout probe-live; the `deal-panel-per-record.test.tsx` timeout** (5,421ms against 5,000ms, `react-suite-run1-timeout.txt`); **the prototype term-quote-tab artboards 4 and 6 carry 3,978,240** (correct: 4,026,624.00).
