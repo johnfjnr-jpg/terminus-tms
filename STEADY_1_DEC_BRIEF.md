@@ -127,6 +127,7 @@ Do not run git push. Pushes are John's alone.
 - records_variant_idx (0 scans) and records_industry_id_idx (5 scans) look unused; review later. (2026-12-10 block, 4.)
 - Next Stage keeps two coordinated writers (refreshOppNextStageButton and the sweep via data-door-disabled); fold the door into the refresh in a later round. (2026-12-10 report rulings, item 2.)
 - Any signed-in name search on records/record_revisions meets a full scan under RLS (non-leakproof LIKE, docs 39.5). (2026-12-10 report rulings, item 3.)
+- GET /api/contacts, /api/accounts and /api/opportunities read the revisions with `const { data: revs } = await db...` and never check the error (Verification 8): a failed read lists records with empty payloads instead of failing. Found reading the routes for item 3, 2026-12-10; not fixed (rule 10).
 
 ### Rulings of 2026-12-10 on the item 2 / item 3 / purge report, appended verbatim (John)
 
