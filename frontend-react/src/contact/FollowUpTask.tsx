@@ -21,8 +21,14 @@
 // declared and shrink-only turns green here.
 import { useState } from 'react'
 
-export function FollowUpTask({ date, description, onSave, resetKey }: {
+export function FollowUpTask({ date, description, onSave, resetKey, door }: {
   date: string
+  /**
+   * STEADY_1 item 2: the ownership door as the host read it from
+   * canEditFields(). Optional, and passed only on the Opportunity view; see
+   * NotesHistory's `door` for why it is not read here unconditionally.
+   */
+  door?: boolean
   description: string
   onSave: (next: { followUpDate: string, followUpDescription: string }) => void
   /** Changes per visit, so a half-typed task cannot follow you to another lead. */
@@ -113,7 +119,8 @@ export function FollowUpTask({ date, description, onSave, resetKey }: {
           type="button"
           className="btn-sm"
           data-testid="cd-followup-save"
-          disabled={!dirty}
+          {...(door === undefined ? {} : { 'data-react-door': '' })}
+          disabled={!dirty || door === false}
           onClick={() => {
             onSave({ followUpDate: d, followUpDescription: t })
             setLastSaved({ date: d, description: t })

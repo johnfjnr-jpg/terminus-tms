@@ -13,8 +13,17 @@ export const DEFAULT_SHOWN = 2
 export const EXPANDED_SHOWN = 10
 
 /** N1: when, who, what - and an empty state that says so. */
-export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, resetKey, actionsInHeader = false, title }: {
+export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, resetKey, actionsInHeader = false, title, door }: {
   notes: readonly Note[]
+  /**
+   * STEADY_1 item 2: the ownership door, as the host read it from
+   * canEditFields(). OPTIONAL and absent everywhere but the Opportunity view,
+   * whose door sweep skips a control that carries data-react-door. Present,
+   * Add note is disabled when it is false and carries the marker, so this
+   * render is the control's one writer of `disabled`. Absent, nothing changes:
+   * the Leads list has no door view, and canEditFields() answers false there.
+   */
+  door?: boolean
   /** Resolves false when the write was refused, so the text can stay put. */
   onAdd: (text: string) => Promise<boolean>
   /**
@@ -213,6 +222,7 @@ export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, re
       </span>
     : null
 
+  const doorMark = door === undefined ? {} : { 'data-react-door': '' }
   const actions = (
     <>
       {countLine}
@@ -223,8 +233,8 @@ export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, re
           catching up with the behaviour, not a new behaviour. The save path is
           untouched. */}
       {!open || actionsInHeader
-        ? <button type="button" className="btn-sm" data-testid="cd-add-note-btn"
-            disabled={open && !text.trim()} onClick={onClick}>{open ? 'Save' : 'Add note'}</button>
+        ? <button type="button" className="btn-sm" data-testid="cd-add-note-btn" {...doorMark}
+            disabled={(open && !text.trim()) || door === false} onClick={onClick}>{open ? 'Save' : 'Add note'}</button>
         : null}
       {actionsInHeader && open
         ? <button type="button" className="btn-sm" data-testid="cd-note-discard"
@@ -252,8 +262,8 @@ export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, re
               ? null
               : (
                 <>
-                  <button type="button" className="btn-sm" data-testid="cd-add-note-btn"
-                    disabled={!text.trim()} onClick={onClick}>Save</button>
+                  <button type="button" className="btn-sm" data-testid="cd-add-note-btn" {...doorMark}
+                    disabled={!text.trim() || door === false} onClick={onClick}>Save</button>
                   <button type="button" className="btn-sm" data-testid="cd-note-discard"
                     onClick={() => { setOpen(false); setText('') }}>Discard</button>
                 </>

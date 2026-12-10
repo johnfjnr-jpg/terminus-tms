@@ -52,7 +52,7 @@ function PricingMethodRow({ pricing, canEdit }: { pricing: ReferencePricing, can
       <div className="pm-row-value">
         <div role="group" aria-labelledby="pm-label" className="pm-switch">
           {(['term_quote', 'commercials'] as const).map((m) => (
-            <button key={m} type="button" data-testid={`pm-${m}`} aria-pressed={pricing.method === m}
+            <button key={m} type="button" data-testid={`pm-${m}`} aria-pressed={pricing.method === m} data-react-door=""
               disabled={pricing.disabled || pricing.busy || !canEdit}
               onClick={() => { if (m !== pricing.method) pricing.onChoose(m) }}>{PRICING_METHOD_SHORT_LABELS[m]}</button>
           ))}
@@ -306,7 +306,7 @@ export function ReferencePanel({ source, links, closeMoves, oppId, onSave, onCha
       <Card title="Key Customer Contacts" testId="ref-key-contacts">
         {/* R-W3: the picker is scoped to the opportunity's own account. */}
         <KeyContacts oppId={oppId} accountId={source.account?.id ?? null}
-          links={links} onChanged={onChanged} />
+          links={links} onChanged={onChanged} canEdit={canEdit} />
       </Card>
 
       {/* ── SUMMARY HAS MOVED TO THE RECORD BAND, and this card keeps what is

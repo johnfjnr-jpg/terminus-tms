@@ -49,10 +49,18 @@ export interface VersionCardProps {
   onAsk(versionId: string, label: string, reporter: AskReporter): void
   /** W (TQ_RESTORE): false on a Closed Won deal, where Restore is not offered. */
   canRestore?: boolean
+  /**
+   * STEADY_1 item 2: the ownership door, canEditFields() as the host read it.
+   * Save version, the issue control and the approval request carry
+   * data-react-door, so the Opportunity view's door sweep leaves them alone and
+   * this render is the one writer of their `disabled`. Defaults open only so a
+   * test can mount the card alone; the host always passes it.
+   */
+  canEdit?: boolean
 }
 
 export function VersionCard({
-  versions, pending, gateApplies, onSave, onIssue, onRestore, onAsk, onOpenApproval, canRestore = true,
+  versions, pending, gateApplies, onSave, onIssue, onRestore, onAsk, onOpenApproval, canRestore = true, canEdit = true,
 }: VersionCardProps) {
   const listed = versions.filter((v) => (v.kind ?? 'commercials') === 'commercials')
   const [reason, setReason] = useState('')
@@ -201,8 +209,8 @@ export function VersionCard({
           id="deal-version-feedback">{feedback?.text ?? ''}</p>
 
         <div className="version-actions">
-          <button className="btn-primary" type="button" id="btn-save-version"
-            disabled={saving}
+          <button className="btn-primary" type="button" id="btn-save-version" data-react-door=""
+            disabled={saving || !canEdit}
             onClick={() => { void save() }}>{saving ? 'Saving...' : 'Save version'}</button>
           {/* ── H2: THE ONLY PATH TO A MAJOR VERSION IS ALWAYS ON SCREEN ───
               It used to carry `gateApplies ? '' : ' hidden'`, so at any stage
@@ -217,12 +225,12 @@ export function VersionCard({
 
               A control that disappears when it cannot act is what this round
               is about; one that stays and says why is not. */}
-          <button type="button" id="btn-issue-version" className="btn-secondary"
-            disabled={issue.disabled || issuing} title={issue.title}
+          <button type="button" id="btn-issue-version" className="btn-secondary" data-react-door=""
+            disabled={issue.disabled || issuing || !canEdit} title={issue.title}
             onClick={() => { void doIssue() }}>{issuing ? 'Submitting...' : issue.label}</button>
           <button type="button" id="btn-request-pricing-approval"
-            className={`btn-secondary${ask.hidden ? ' hidden' : ''}`}
-            disabled={asking || ask.disabled} title={ask.title}
+            className={`btn-secondary${ask.hidden ? ' hidden' : ''}`} data-react-door=""
+            disabled={asking || ask.disabled || !canEdit} title={ask.title}
             onClick={askNow}>{asking ? 'Requesting...' : ask.label}</button>
           {/* H1: named for the ACT, per the estate's button vocabulary - a verb
               in sentence case - rather than for a destination. */}

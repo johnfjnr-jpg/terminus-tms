@@ -278,8 +278,22 @@ test('and the keyboard path is closed, not just the mouse one', () => {
   // This sweep runs inside that render and AFTER it, so writing `false` here
   // undid all of it - measured, the pricing-approval request disabled itself
   // for a real reason, printed the sentence, and was re-enabled by this line.
-  assert.match(app, /if \(notMine\) el\.disabled = true/,
-    'the sweep must not re-enable buttons a render deliberately disabled')
+  //
+  // ── RE-POINTED, STEADY_1 item 2 (John's rulings of 2026-11-30) ─────────
+  //
+  // This asserted `if (notMine) el.disabled = true`: one way only. Its premise,
+  // that every button has a render writing `disabled`, was false for 11 React
+  // buttons, which therefore stayed disabled after a "not mine" pass followed
+  // by a "mine" one. The rule is now: React-owned controls (data-react-door)
+  // are skipped, and the sweep re-enables ONLY what it disabled itself, so a
+  // render's deliberate `disabled` is still never undone. The ban on the
+  // unconditional form below is unchanged and is the half that protects U11.
+  assert.match(app, /if \(el\.hasAttribute\(REACT_DOOR_ATTR\)\) continue/,
+    'a control React owns the door for must be skipped by the sweep')
+  assert.match(app, /if \(!el\.disabled\) \{ el\.disabled = true; el\.setAttribute\(DOOR_DISABLED_ATTR, ''\) \}/,
+    'the sweep records which buttons IT disabled, and only disables one that was enabled')
+  assert.match(app, /\} else if \(el\.hasAttribute\(DOOR_DISABLED_ATTR\)\) \{\s*el\.disabled = false/,
+    'the sweep re-enables only a button it disabled itself, never one a render disabled')
   assert.ok(!/\bel\.disabled = notMine\b/.test(app),
     'a button is disabled by its render, and this sweep may only add to that')
 })

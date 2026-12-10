@@ -10293,6 +10293,40 @@ fields.
 Verification 23 - two correct decisions about one behaviour - resolved by
 finding the axis they actually differ on rather than by picking a winner.
 
+#### SUPERSEDED IN PART, STEADY_1 item 2 (John's rulings of 2026-11-30)
+
+~~Buttons: a render sets each one from the record's situation, so the sweep may
+only ADD to that and never subtract.~~ The premise was that every button has a
+render writing its `disabled`. **Measured on the Opportunity view, it is not
+true of 11 of them** (Save changes, Discard, the latch, the four Commercials
+toggles, three note-history rungs and Approve pricing): React renders them with
+no `disabled` prop, so the sweep's one-way write was the only writer and a
+"not mine" pass followed by a "mine" pass left them disabled for good. And on
+10 more React and the sweep both wrote `disabled` (the K10 start finding).
+
+> **One writer per control, the one that already owns it.**
+> - **Group 1, React owns the door:** a control React renders a `disabled` prop
+>   for carries `data-react-door`, React combines `canEditFields()` (the same
+>   function the sweep asks) with its own terms, and the sweep skips it
+>   entirely. Today: the two pricing switch buttons, Add note, Save task, the
+>   key contact Record, Add and picker, Save version, the issue control and the
+>   approval request.
+> - **Group 2, the sweep owns it:** written both ways, but it re-enables only a
+>   control it disabled itself (`data-door-disabled`), as the tabindex restore
+>   already records what it changed. *Rests on:* a vanilla render still writing
+>   some buttons (Next Stage's gate) and running BEFORE the sweep in the load,
+>   so an unconditional `disabled = notMine` would undo it, which is this
+>   entry's original defect.
+> - **Fields:** unchanged, both ways.
+
+The shared components (NotesHistory, FollowUpTask) take the door as an OPTIONAL
+prop passed only on the Opportunity view. *Rests on:* `canEditFields()`
+answering false on a view with no door, the Leads list among them, so reading
+it inside the component would disable Add note on every lead card.
+
+Guarded by `scripts/probe-door-one-writer.mjs` (gate stage `browser door one
+writer`), calibrated by `scripts/steady-1/calibrate-door-one-writer.mjs`.
+
 ### U2, U5, U6, U12, U13
 
 A section's own Save appears on its title line when that section is dirty, from

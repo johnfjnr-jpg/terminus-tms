@@ -70,6 +70,9 @@ const census = () => {
   try { window.applyReadOnlyControls('view-opportunity-detail', true) } finally {
     protos.forEach((p, i) => Object.defineProperty(p, 'disabled', saved[i]))
   }
+  // REACHED: the sweep treated it as an action, whether or not it had to write
+  // `disabled` (a button already disabled by its own render is not written).
+  const reached = new Set([...before.keys()].filter((el) => el.classList.contains('is-inert-action')))
   window.applyReadOnlyControls('view-opportunity-detail', false)
   const rows = []
   for (const [el, wasDisabled] of before) {
@@ -83,6 +86,7 @@ const census = () => {
       reactHasDisabled: !!props && Object.prototype.hasOwnProperty.call(props, 'disabled'),
       reactDisabled: !!props?.disabled,
       sweepWrote: written.has(el),
+      reached: reached.has(el),
       marked: el.hasAttribute('data-react-door'),
       wasDisabled,
       endDisabled: el.disabled,
@@ -161,6 +165,16 @@ try {
   check('D3: after sweep(true) then sweep(false) on an owned record, every group 2 action ends enabled',
     group2.length > 0 && d3bad.length === 0, d3bad.map((r) => r.name).join(', '))
 
+  // D5 (the departure's guard: the sweep re-enables only what it disabled
+  // itself): vanilla actions the sweep writes, whose own render also writes
+  // `disabled` (the Next Stage button's gate), end the forced drive in the state
+  // they had before it. Read on the same elements, by position.
+  const vanilla = rows.filter((r) => !r.react && !r.field && (r.sweepWrote || r.reached))
+  console.log(`READ  vanilla actions the sweep reaches: ${vanilla.length}  ${vanilla.map((r) => `${r.name}=${r.wasDisabled}`).join(', ')}`)
+  const d5bad = vanilla.filter((r) => r.endDisabled !== r.wasDisabled)
+  check('D5: after sweep(true) then sweep(false) on an owned record, every vanilla action ends as it was before the drive',
+    vanilla.some((r) => r.name === 'opp-next-stage-btn') && d5bad.length === 0, d5bad.map((r) => `${r.name} was ${r.wasDisabled} now ${r.endDisabled}`).join(', '))
+
   // ── UNOWNED: D4 ──
   await open(unowned.oppId)
   const canEditOther = await page.evaluate(() => window.canEditFields())
@@ -179,6 +193,28 @@ try {
   check('D4: on a record the user does not own, the group 1 and 2 controls are present', names.every((n) => d4names.has(n)), names.filter((n) => !d4names.has(n)).join(', '))
   check('D4: on a record the user does not own, every group 1 and 2 control is disabled', d4open.length === 0,
     d4open.map((r) => r.name).join(', '))
+
+  // D6: back to the owned record after the unowned one. A mark the sweep left
+  // on the unowned record's pass must not decide the owned record's controls:
+  // each vanilla action reads as it did on the first open, before any drive.
+  await open(owned.oppId)
+  const reread = await page.evaluate((list) => {
+    const out = {}
+    for (const el of document.querySelectorAll('#view-opportunity-detail button, #view-opportunity-detail a[href]')) {
+      const n = window.__doorName(el)
+      if (list.includes(n)) out[n] = el.disabled
+    }
+    return out
+  }, vanilla.map((r) => r.name))
+  const d6bad = vanilla.filter((r) => reread[r.name] !== r.wasDisabled)
+  check('D6: reopened after an unowned record, every vanilla action on the owned record reads as on its first open',
+    vanilla.length > 0 && d6bad.length === 0, d6bad.map((r) => `${r.name} first ${r.wasDisabled} now ${reread[r.name]}`).join(', '))
+  const g1again = await page.evaluate(() => {
+    const els = [...document.querySelectorAll('#view-opportunity-detail [data-react-door]')]
+    return { n: els.length, bad: els.filter((el) => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps$')); return el.disabled !== !!el[k]?.disabled }).map((el) => window.__doorName(el)) }
+  })
+  check('D6: reopened after an unowned record, every data-react-door control reads as React renders it',
+    g1again.n > 0 && g1again.bad.length === 0, `${g1again.n} marked; ${g1again.bad.join(', ')}`)
 
   check('no uncaught page error', pageErrors.length === 0, pageErrors.join(' | '))
 } finally {
