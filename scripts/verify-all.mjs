@@ -482,6 +482,19 @@ export const STAGES = [
     needsBrowser: true,
   },
   {
+    // STEADY_1 item 2 (John's rulings of 2026-11-30): one writer per control on
+    // the Opportunity view. The census (no control written `disabled` by both
+    // the door sweep and React), the forced reproduction sweep(true) then
+    // sweep(false) on an owned record for both groups, and the door still
+    // holding on a record the user does not own.
+    required: true,
+    name: 'browser door one writer',
+    cmd: ['node', ['--env-file=.env', 'scripts/probe-door-one-writer.mjs']],
+    needs: 'the dev server on :3000, a live session-ref.json AND a scratch browser',
+    needsSession: true,
+    needsBrowser: true,
+  },
+  {
     // TQ_RESTORE (John's PROBE ruling, 2026-11-25): the two-record Commercials
     // save (X1), the Term quote tab's list, Restore, strip and banner B, the
     // leave guard on both tabs, and Closed Won, from the click, every verdict
