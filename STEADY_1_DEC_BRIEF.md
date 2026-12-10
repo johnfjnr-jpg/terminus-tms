@@ -71,9 +71,27 @@ The statement slows as soft-deleted probe residue accumulates, because it scans 
 
 ## Rulings
 
-### Item 2 rulings of 2026-11-30 (NOT ON DISK)
+### Item 2 rulings of 2026-11-30, appended verbatim 2026-12-10 (John)
 
-The 2026-12-10 rulings below say these "stand". They were given in conversation and never appended here, and no copy exists in the repository, OneDrive, Downloads, git history or a stash (searched 2026-12-10). Asked for on 2026-12-10; to be appended verbatim when supplied. Until then item 2 work does not proceed.
+They were missing from this brief when the 2026-12-10 rulings cited them: written 2026-11-30 and never delivered. Asked for and supplied 2026-12-10.
+
+STEADY_1 item 2 rulings (written 2026-11-30, pasted 2026-12-10; they were never delivered at the time). Append verbatim to the brief through scripts/edit.mjs.
+
+ITEM 2: a scoped option (a). The rule: one writer per control, the one that already owns it.
+1. The 10 controls where React and the sweep both write disabled (incl. pm-term_quote, pm-commercials, kc-add-contact): React owns the door. Mark each React-owned control with a data attribute (one name, e.g. data-react-door) and make the sweep skip anything carrying it. React applies window.canEditFields() itself, the same function the sweep calls (Verification 43), combined with its existing disabled terms.
+2. The 11 action buttons only the sweep writes, one way (reference 2, commercial 9): the sweep writes disabled both ways, as it does the class.
+3. The 122 fields the sweep writes both ways: unchanged.
+
+Tests, failing first in their own commit:
+- Forced reproduction per control in groups 1 and 2: drive applyReadOnlyControls(view, true) then (view, false) on an owned record and assert every control ends in the state its single writer renders. Today it must FAIL on pm-commercials (by the calibration that fired 60 of 60) and on at least one group 2 action.
+- A census test: on the Opportunity view, no control is written by both React and the sweep. Calibrate it: remove the marker from one React-owned control and show it FIRES.
+- K10 as it stands stays green.
+
+Keep the capture copy in the scratchpad, uncommitted.
+
+Stop after item 2's tests and fix are in and green on the branch, and report together with item 3 and the purge design, as the 2026-12-10 block says.
+
+Do not run git push. Pushes are John's alone.
 
 ### Rulings of 2026-12-10, appended verbatim (John)
 
