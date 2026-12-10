@@ -68,3 +68,38 @@ The statement slows as soft-deleted probe residue accumulates, because it scans 
 ## Phase 0 report shape
 
 "Not done, first", then item 1, then item 2, then the exact SQL for John in its own block, then the options for each item with a recommendation. No fixes in Phase 0.
+
+## Rulings
+
+### Item 2 rulings of 2026-11-30 (NOT ON DISK)
+
+The 2026-12-10 rulings below say these "stand". They were given in conversation and never appended here, and no copy exists in the repository, OneDrive, Downloads, git history or a stash (searched 2026-12-10). Asked for on 2026-12-10; to be appended verbatim when supplied. Until then item 2 work does not proceed.
+
+### Rulings of 2026-12-10, appended verbatim (John)
+
+STEADY_1: item 1 results from John's SQL, and rulings (2026-12-10). Item 2 rulings of 2026-11-30 stand.
+
+RESULTS (John ran blocks 0, 2, 3, 4, 4b, 5, 6, 7; block 1 dropped):
+- Compute: Supabase NANO (up to 0.5 GB, shared compute). Block 0: authenticator statement_timeout 8s, lock_timeout 8s; service_role has none of its own.
+- Block 3 vs 4: identical trigram plan, identical 1,170 buffers all shared hit, 1,125ms vs 180ms minutes apart.
+- Block 6 (forced generic plan): still the trigram bitmap plan, 742ms. The plan-flip hypothesis is REFUTED. Options (a) and (d1) are withdrawn.
+- Block 4b (as authenticated): Seq Scan of all 181,598 rows, 7,032ms, the RLS sub check in the per-row filter, trigram index not used.
+- Block 5 (pg_stat_statements): every shape on record_revisions payload->>name has mean 100-540ms and max 7.4-8.0s. ilike shapes dominate (34,541 / 23,500 / 10,759 calls). The 3-ilike shape averages ~57,800 shared blocks per call against a ~9,800-page heap.
+- Correction to Phase 0: package.json's test:db runs with --test-concurrency=1. Establish what actually runs alongside the database stage during the gate, from verify-all.mjs, not from memory.
+
+1. ITEM 1 diagnosis is closed as: a tail from shared Nano compute, made worse by work volume. No fix to the probe's statement. The headroom guard stays as it is (no discarding of timed-out samples, no timeout change).
+
+2. ITEM 3 (NEW, John approved): signed-in reads of record_revisions do a full scan under RLS. Phase 0, read-only, then STOP:
+   a. Every RLS policy on records and record_revisions (and any table queried by payload->>name): its exact text, and whether auth.uid() / current_setting appears inline (evaluated per row) or wrapped as (select auth.uid()) (evaluated once).
+   b. Every caller in src/, frontend/ and frontend-react/ that filters record_revisions or records by payload->>name, with file:line, operator (like or ilike), pattern shape (prefix or contains), and the role it runs as.
+   c. Map block 5's shapes to their callers: which code sends the 3-ilike, 2-ilike, 1-ilike, 8+-term and payload-returning shapes, and as which role. Explain the ~57,800 blocks per call.
+   d. Confirm or correct the reason the trigram index is not used under RLS (leakproof operators, or something else), with a citation to the Postgres docs, not memory.
+   e. Options with trade-offs, including wrapping the uid check as (select auth.uid()), and a recommendation. Any policy change is a migration John's advisor reviews before John applies it.
+
+3. PURGE DESIGN (John approved design only; NO deletion): a read-only enumeration of soft-deleted records owned by the probe account(s): counts by record_type and by age, their revisions, and every row that references them with ON DELETE RESTRICT (approvals, audit_log, transition_requests, counters). State what must be kept (Verification 11: counters are never deleted) and propose the purge as a reviewed script or migration, with its own dry run. Also propose how browser probes hard-purge their own rows at the end, as the test:db suites already do (D1), so residue stops growing. STOP before anything deletes.
+
+4. Queue: records_variant_idx (0 scans) and records_industry_id_idx (5 scans) look unused; review later.
+
+Item 2 continues as ruled. Report items 2 and 3 and the purge design together, then STOP.
+
+Do not run git push. Pushes are John's alone.
