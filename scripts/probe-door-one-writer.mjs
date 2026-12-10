@@ -151,6 +151,10 @@ try {
   check('D1: every control React renders a `disabled` prop for carries data-react-door',
     group1.every((r) => r.marked), group1.filter((r) => !r.marked).map((r) => r.name).join(', '))
 
+  // D7, the other side: on an owned record no marked control is classed inert.
+  const d7own = await page.evaluate(() => [...document.querySelectorAll('#view-opportunity-detail [data-react-door].is-inert-action')].map((el) => window.__doorName(el)))
+  check('D7: on an owned record no data-react-door control carries is-inert-action', d7own.length === 0, d7own.join(', '))
+
   // D2
   const d2bad = group1.filter((r) => r.endDisabled !== r.reactDisabled)
   check('D2: after sweep(true) then sweep(false) on an owned record, every group 1 control ends as React rendered it',
@@ -189,6 +193,16 @@ try {
     return out
   }, names)
   const d4names = new Set(d4.map((r) => r.name))
+  // D7 (John 2026-12-10, departure 5: the screen looks exactly as before). The
+  // sweep used to class every action button of an unowned record inert; the
+  // data-react-door buttons now carry the class from their own render whenever
+  // the door is closed. Fields never carried it from the sweep, so the marked
+  // select must not carry it either.
+  const d7 = await page.evaluate(() => [...document.querySelectorAll('#view-opportunity-detail [data-react-door]')]
+    .map((el) => ({ name: window.__doorName(el), button: el.tagName === 'BUTTON', inert: el.classList.contains('is-inert-action') })))
+  const d7bad = d7.filter((r) => r.button !== r.inert)
+  check('D7: on a record the user does not own, every data-react-door button carries is-inert-action and no marked field does',
+    d7.filter((r) => r.button).length >= 9 && d7bad.length === 0, `${d7.length} marked; wrong: ${d7bad.map((r) => `${r.name} inert ${r.inert}`).join(', ')}`)
   const d4open = d4.filter((r) => !r.disabled)
   check('D4: on a record the user does not own, the group 1 and 2 controls are present', names.every((n) => d4names.has(n)), names.filter((n) => !d4names.has(n)).join(', '))
   check('D4: on a record the user does not own, every group 1 and 2 control is disabled', d4open.length === 0,
