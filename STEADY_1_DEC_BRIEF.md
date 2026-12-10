@@ -121,3 +121,28 @@ RESULTS (John ran blocks 0, 2, 3, 4, 4b, 5, 6, 7; block 1 dropped):
 Item 2 continues as ruled. Report items 2 and 3 and the purge design together, then STOP.
 
 Do not run git push. Pushes are John's alone.
+
+### Rulings of 2026-12-10 on the item 2 / item 3 / purge report, appended verbatim (John)
+
+STEADY_1: rulings on the item 2 / item 3 / purge report (2026-12-10). Append verbatim through scripts/edit.mjs and report the commit hash at the top of your next report.
+
+ITEM 2: departures 1 to 4 ACCEPTED. Departure 5 (marked controls lose is-inert-action on an unowned record) is a visual change: the screen must look exactly as before. React applies is-inert-action to each data-react-door control whenever its door is closed. Prove it with before-and-after screenshots of an unowned Opportunity at 1240 (Reference and Commercials tabs), compared visually, plus a D-check that the class is present when the door is closed. Queue: Next Stage keeps two coordinated writers (refreshOppNextStageButton and the sweep via data-door-disabled); fold the door into the refresh in a later round.
+
+ITEM 3: option e1. Record that no signed-in caller filters by payload->>name, and queue: "any signed-in name search on records/record_revisions meets a full scan under RLS (non-leakproof LIKE, docs 39.5)". Then answer from the code, read only: which role do GET /api/contacts, /api/accounts and the Opportunity list read as (service key or the user's JWT)? If any reads as the user, report it. That decides whether e2 (select auth.uid() wrapping) comes next.
+
+SQL: John's advisor reviews i3-for-john.sql before John runs anything. John will run B, C, E and G only. A waits for e2; D and F are dropped.
+
+PURGE (John's rulings):
+- Probe accounts: +test and +test2. The six other-domain accounts and the staff account with no +tag are out of scope.
+- Age: soft deleted more than 7 days ago (deleted_at < now() - interval '7 days').
+- audit_log rows of in-scope records are purged with them.
+- Live records are never touched. reference_number_counters is never touched. The keep set (records that live or other-owner records point at, everything under them, and the 2,467 contact links) is excluded.
+Write the DRY RUN only: the chunked script as designed, with no PURGE_APPROVED path wired to delete yet. Its output is per-table would-delete counts, the keep-set counts, and a STOP on any row outside the enumerated set. Run it and report. Nothing deletes until John approves the real run separately, after his advisor reviews the dry run.
+
+BROWSER PROBE SELF-PURGE: APPROVED as designed (purgeRun moves to scripts/fixtures.mjs, children in the purge order, scoped to the run's own tags AND the probe owner, STOP on a stranger). Red first: a browser probe that leaves residue today, shown leaving none after.
+
+PROCESS (new standing rule): every rulings paste is appended verbatim, and the next report names that commit at the top. A rulings block that is referenced but not in the brief is reported as the first line of the report.
+
+Then the round close as the brief sets it, once the purge dry run is reported and John has ruled on it.
+
+Do not run git push. Pushes are John's alone.
