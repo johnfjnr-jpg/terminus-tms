@@ -482,6 +482,16 @@ export const STAGES = [
     needsBrowser: true,
   },
   {
+    // STEADY_1 (John 2026-12-10, the browser probe self-purge): purgeRun's stops
+    // (a record from before the run, a row outside pointing in) refuse and
+    // delete nothing, and tearDown({ purge: true }) leaves no row of the run.
+    required: true,
+    name: 'HTTP purge-run probe',
+    cmd: ['node', ['--env-file=.env', 'scripts/probe-purge-run.mjs']],
+    needs: 'the dev server on :3000 AND a live session-ref.json',
+    needsSession: true,
+  },
+  {
     // STEADY_1 item 2 (John's rulings of 2026-11-30): one writer per control on
     // the Opportunity view. The census (no control written `disabled` by both
     // the door sweep and React), the forced reproduction sweep(true) then

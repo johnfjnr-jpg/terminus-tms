@@ -28,8 +28,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 // Each file and the tagOr( uses it carries today, as a MINIMUM: a file that
 // stopped calling the helper would make the absence checks vacuous.
 const FILES = {
-  'scripts/fixtures.mjs': 1,
-  // One call, in the purge; the test body holds tagOr as an alias, `const or = tagOr`.
+  // STEADY_1 (John 2026-12-10): purgeRun moved here from teardown-scoping, so
+  // this file now carries tearDown's call and the purge's three.
+  'scripts/fixtures.mjs': 4,
+  // The purge's call moved to fixtures.mjs; the test body holds tagOr as an
+  // alias, `const or = tagOr`, which `uses` counts as a use of the helper.
   'scripts/tests/teardown-scoping.test.mjs': 1,
   'scripts/f5-teardown-scale/calibrate-headroom-guard.mjs': 1,
   'scripts/f5-teardown-scale/calibrate-teardown-scoping.mjs': 3,
@@ -41,7 +44,9 @@ export function offences(src) {
   return {
     direct: [...code.matchAll(DIRECT)].map((m) => m[0]),
     raw: [...code.matchAll(RAW)].map((m) => m[0]),
-    uses: (code.match(/\btagOr\s*\(/g) ?? []).length,
+    // A call, or the helper bound to a name (`const or = tagOr`) and called
+    // through it: both are the one tag filter.
+    uses: (code.match(/\btagOr\s*\(|=\s*tagOr\b(?!\s*\()/g) ?? []).length,
   }
 }
 

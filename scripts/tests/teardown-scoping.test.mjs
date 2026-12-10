@@ -12,7 +12,7 @@
 // discriminates is the SURVIVOR.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { admin, tearDown, tagsToSweep, TAG_CHUNK_SIZE } from '../fixtures.mjs'
+import { admin, tearDown, tagsToSweep, TAG_CHUNK_SIZE, purgeRun as sharedPurgeRun } from '../fixtures.mjs'
 import { tagOr } from '../lib/tag-filter.mjs'
 
 const db = admin()
@@ -482,85 +482,12 @@ test('tearDown reaches a record beyond row 1,000 of its own tag population', asy
 // run's tags AND belongs to the test account. The set is enumerated from the
 // database and must EQUAL the set this run created: a matching row the run did
 // not create stops the purge rather than widening it.
-const RESTRICT_CHILDREN = [
-  ['approvals', 'record_id'], ['audit_log', 'record_id'],
-  ['record_contacts', 'record_id'], ['record_contacts', 'contact_id'],
-  ['deal_sheet_versions', 'record_id'], ['transition_requests', 'record_id'],
-  ['records', 'parent_record_id'], ['records', 'account_id'],
-  ['records', 'parent_account_id'], ['records', 'installer_account_id'],
-]
-const CASCADE_CHILDREN = [
-  ['record_freshness', 'record_id'], ['opportunity_details', 'record_id'],
-  ['roles', 'record_id'], ['document_details', 'record_id'], ['track_approvers', 'record_id'],
-  ['opportunity_details', 'converted_from_test_bed_id'],
-]
+// MOVED to scripts/fixtures.mjs as the one definition the browser probes share
+// (John 2026-12-10). This test keeps ruling D1's exact scope: its tags are
+// unique to the run, so 'tags' mode stops on any tagged record it did not create.
 async function purgeRun(db, owner, runTags, created) {
-  const must = ({ data, error }, w) => { if (error) throw new Error(`purge ${w}: ${error.message}`); return data }
-  const count = async (q, w) => {
-    const { count: n, error, status } = await q
-    if (error) throw new Error(`purge ${w}: status ${status} ${error.message}`)
-    return n
-  }
-  const or = tagOr(runTags)
-  const chunks = (xs) => Array.from({ length: Math.ceil(xs.length / 150) }, (_, i) => xs.slice(i * 150, i * 150 + 150))
-
-  // 1. The run's records, from the DATABASE by tag.
-  const tagged = new Set()
-  for (let from = 0; ; from += 1000) {
-    const d = must(await db.from('record_revisions').select('id, record_id')
-      .or(or).eq('created_by', owner).order('id', { ascending: true }).range(from, from + 999), 'enumerate')
-    d.forEach((r) => tagged.add(r.record_id))
-    if (d.length < 1000) break
-  }
-  const strangers = [...tagged].filter((id) => !created.has(id))
-  if (strangers.length) {
-    throw new Error(`purge STOPPED: ${strangers.length} records carry this run's tags and were not `
-      + 'created by it. Not widening the purge (ruling D1).')
-  }
-  const ids = [...created]
-  if (!ids.length) return
-
-  // 2. Handed-away records come back to the test account, so the owner
-  // filter below can be applied rather than waived.
-  for (const c of chunks(ids)) {
-    must(await db.from('records').update({ owner_id: owner }).in('id', c).neq('owner_id', owner).select('id'), 'hand back')
-  }
-  let owned = 0
-  for (const c of chunks(ids)) {
-    owned += await count(db.from('records').select('id', { count: 'exact', head: true })
-      .in('id', c).eq('owner_id', owner), 'owned')
-  }
-  if (owned !== ids.length) throw new Error(`purge STOPPED: ${owned} of ${ids.length} records are the test account's`)
-
-  // 3. Every RESTRICT child is enumerated. The fixtures write none of them;
-  // one that holds a row was written by something else, and the purge stops.
-  for (const [table, col] of RESTRICT_CHILDREN) {
-    let n = 0
-    for (const c of chunks(ids)) n += await count(db.from(table).select('*', { count: 'exact', head: true }).in(col, c), `${table}.${col}`)
-    if (n) throw new Error(`purge STOPPED: ${table}.${col} holds ${n} rows naming this run's records. Not purged (ruling D1).`)
-  }
-
-  // 4. Revisions, then records. Both filters in each statement.
-  for (const c of chunks(ids)) {
-    must(await db.from('record_revisions').delete().in('record_id', c)
-      .eq('created_by', owner).or(or).select('id'), 'revisions')
-  }
-  for (const c of chunks(ids)) {
-    const gone = must(await db.from('records').delete().in('id', c).eq('owner_id', owner).select('id'), 'records')
-    assert.equal(gone.length, c.length, `purge: deleted ${gone.length} of ${c.length} records`)
-  }
-
-  // 5. ZERO ROWS OF THIS RUN REMAIN, in every table it wrote and every child.
-  const left = []
-  const tagRows = await count(db.from('record_revisions').select('id', { count: 'exact', head: true }).or(or), 'tag rows')
-  if (tagRows) left.push(`record_revisions by tag: ${tagRows}`)
-  for (const [table, col] of [['records', 'id'], ['record_revisions', 'record_id'], ...RESTRICT_CHILDREN, ...CASCADE_CHILDREN]) {
-    let n = 0
-    for (const c of chunks(ids)) n += await count(db.from(table).select('*', { count: 'exact', head: true }).in(col, c), `left ${table}.${col}`)
-    if (n) left.push(`${table}.${col}: ${n}`)
-  }
-  assert.deepEqual(left, [], `the purge left rows of this run behind: ${left.join('; ')}`)
-  console.log(`    purge: ${ids.length} records and their revisions removed; 0 rows of this run's tags remain`)
+  const { purged } = await sharedPurgeRun(db, owner, runTags, [...created], { mode: 'tags' })
+  console.log(`    purge: ${purged} records and every row under them removed; 0 rows of this run remain`)
 }
 
 // ── THE A1 RESIDUAL, ruled at the Phase 0 close ───────────────────────────

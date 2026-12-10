@@ -14360,6 +14360,29 @@ table. A future red on this test is investigated as a stall (the
 `fixtures.mjs:490` class), never retried. *(2026-11-24: since the index, no
 page reads the whole table. D6 is unchanged.)*
 
+# STEADY_1: A RUN HARD-PURGES ITS OWN ROWS, BROWSER PROBES INCLUDED
+
+**Ruled by John 2026-12-10 (STEADY_1_DEC_BRIEF.md, the browser probe
+self-purge).** Extends F5 TEARDOWN SCALE's D1 above rather than replacing it.
+
+- **One definition.** `purgeRun` moved from `teardown-scoping.test.mjs` to
+  `scripts/fixtures.mjs`; the test imports it.
+- **Children are deleted, in order**, where D1's version stopped on any
+  RESTRICT child: approvals, transition requests, versions, contact links,
+  audit rows, revisions, then the records, a record before anything in the set
+  it points at. *Rests on:* a browser probe writing through the API, so its
+  records always carry those rows; D1's test fixtures wrote none.
+- **Two ways to say "the run's own".** The test keeps D1's exact rule (its
+  per-run tags, and any tagged record it did not create stops the purge). A
+  browser probe's tags are fixed strings that old residue also carries, so its
+  set is what its own teardown soft-deleted, and a record in it created before
+  the run (less five minutes for clock skew) stops the purge. *Rests on:* a
+  killed earlier run being minutes or more old; a stranger younger than the
+  allowance would be purged.
+- **Every stop precedes every write**, so a refused purge leaves the set as it
+  found it (probe-purge-run.mjs P1 and P2 measure it).
+- `reference_number_counters` is never touched.
+
 # STEADY_1: NO SIGNED-IN CALLER FILTERS RECORDS BY NAME
 
 **Ruled by John 2026-12-10 (STEADY_1_DEC_BRIEF.md, item 3, option e1).**
