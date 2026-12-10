@@ -808,6 +808,36 @@ export async function tearDown(explicitTag) {
   return { removed: live, remaining: 0, tags, handedBack: handedRows.length }
 }
 
+// ── STEADY_1: WHAT A RUN LEAVES BEHIND (John 2026-12-10) ────────────────
+//
+// Every table a fixture record's rows can sit in, children first in the order
+// a purge must delete them: approvals, transition requests and versions
+// before the revisions a version names, contact links and the audit trail,
+// then revisions, then the record. The cascade tables go with the record.
+// `residueOf` counts what is left of a set of records in all of them, so a
+// probe can assert it leaves NOTHING, not merely nothing live.
+export const PURGE_CHILDREN = [
+  ['approvals', 'record_id'], ['transition_requests', 'record_id'], ['deal_sheet_versions', 'record_id'],
+  ['record_contacts', 'record_id'], ['record_contacts', 'contact_id'], ['audit_log', 'record_id'],
+]
+export const PURGE_CASCADE = [
+  ['record_freshness', 'record_id'], ['opportunity_details', 'record_id'], ['document_details', 'record_id'],
+  ['roles', 'record_id'], ['track_approvers', 'record_id'],
+]
+export async function residueOf(ids) {
+  const left = {}
+  for (const [table, col] of [['records', 'id'], ['record_revisions', 'record_id'], ...PURGE_CHILDREN, ...PURGE_CASCADE]) {
+    let n = 0
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const { count, error, status } = await admin().from(table).select('*', { count: 'exact', head: true }).in(col, ids.slice(i, i + IN_CHUNK))
+      if (error) throw new Error(`residueOf ${table}.${col}: status ${status} ${error.message}`)
+      n += count
+    }
+    if (n) left[`${table}.${col}`] = n
+  }
+  return left
+}
+
 // Only when this file is the thing being RUN. Without the guard, importing it
 // from a probe re-reads that probe's own argv and refuses to start.
 const RUN_DIRECTLY = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())

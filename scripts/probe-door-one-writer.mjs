@@ -28,7 +28,7 @@
 // owner by the ledgered admin write (Verification 47's clause: the door reads
 // owner_id and has no opinion on how it was set). Teardown by tag.
 import { loadPuppeteer } from './lib/puppeteer.mjs'
-import { freshOpportunity, tearDown, handOver, admin } from './fixtures.mjs'
+import { freshOpportunity, tearDown, handOver, admin, residueOf } from './fixtures.mjs'
 import { readFileSync } from 'node:fs'
 
 const TAG = process.argv[2] ?? 'doorone'
@@ -233,7 +233,13 @@ try {
   check('no uncaught page error', pageErrors.length === 0, pageErrors.join(' | '))
 } finally {
   await browser?.close()
-  await tearDown([TAG, `${TAG}x`])
+  // R (John 2026-12-10, the browser probe self-purge): the run leaves NO rows
+  // of its records behind in any table, not merely none live.
+  const td = await tearDown([TAG, `${TAG}x`], { purge: true })
+  const ids = td.removed.map((r) => r.id)
+  const left = await residueOf(ids)
+  check('R: this run leaves no row of its own records in any table (records, revisions, children, audit)',
+    ids.length > 0 && Object.keys(left).length === 0, `${ids.length} records; left ${JSON.stringify(left)}`)
 }
 const failed = results.filter((x) => !x).length
 console.log(`\n${results.length - failed}/${results.length} checks passed`)
