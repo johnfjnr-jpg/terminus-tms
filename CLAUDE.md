@@ -129,6 +129,13 @@ not resolve it quietly.
    fix.** A ruling that launches work is part of that work's record, and a
    brief that acquires it six phases later has been wrong for six phases.
 
+   **AND EVERY RULINGS PASTE IS APPENDED VERBATIM, AND THE NEXT REPORT NAMES
+   THAT COMMIT AT THE TOP. Set by John 2026-12-10, STEADY_1.** A rulings block
+   that is REFERENCED but not in the brief is reported as the FIRST LINE of the
+   report. The instance: a block said the item 2 rulings of 2026-11-30 "stand",
+   and they had never been delivered, so they were in no file at all. A
+   reference to a ruling is not the ruling.
+
 8. **Fix the class, not the instance the failure happened to name.** Round
    13 Phase 0, 2026-08-20, found by the next round rather than by the round
    that caused it. Round 12's final merge hit three failing invariants
