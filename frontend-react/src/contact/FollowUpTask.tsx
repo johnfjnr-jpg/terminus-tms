@@ -117,7 +117,7 @@ export function FollowUpTask({ date, description, onSave, resetKey, door }: {
             neighbouring control. */}
         <button
           type="button"
-          className="btn-sm"
+          className={`btn-sm${door === false ? ' is-inert-action' : ''}`}
           data-testid="cd-followup-save"
           {...(door === undefined ? {} : { 'data-react-door': '' })}
           disabled={!dirty || door === false}

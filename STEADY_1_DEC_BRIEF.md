@@ -122,6 +122,12 @@ Item 2 continues as ruled. Report items 2 and 3 and the purge design together, t
 
 Do not run git push. Pushes are John's alone.
 
+## Queue (carried out of STEADY_1, with the ruling that put each here)
+
+- records_variant_idx (0 scans) and records_industry_id_idx (5 scans) look unused; review later. (2026-12-10 block, 4.)
+- Next Stage keeps two coordinated writers (refreshOppNextStageButton and the sweep via data-door-disabled); fold the door into the refresh in a later round. (2026-12-10 report rulings, item 2.)
+- Any signed-in name search on records/record_revisions meets a full scan under RLS (non-leakproof LIKE, docs 39.5). (2026-12-10 report rulings, item 3.)
+
 ### Rulings of 2026-12-10 on the item 2 / item 3 / purge report, appended verbatim (John)
 
 STEADY_1: rulings on the item 2 / item 3 / purge report (2026-12-10). Append verbatim through scripts/edit.mjs and report the commit hash at the top of your next report.

@@ -209,7 +209,7 @@ export function VersionCard({
           id="deal-version-feedback">{feedback?.text ?? ''}</p>
 
         <div className="version-actions">
-          <button className="btn-primary" type="button" id="btn-save-version" data-react-door=""
+          <button className={`btn-primary${canEdit ? '' : ' is-inert-action'}`} type="button" id="btn-save-version" data-react-door=""
             disabled={saving || !canEdit}
             onClick={() => { void save() }}>{saving ? 'Saving...' : 'Save version'}</button>
           {/* ── H2: THE ONLY PATH TO A MAJOR VERSION IS ALWAYS ON SCREEN ───
@@ -225,11 +225,11 @@ export function VersionCard({
 
               A control that disappears when it cannot act is what this round
               is about; one that stays and says why is not. */}
-          <button type="button" id="btn-issue-version" className="btn-secondary" data-react-door=""
+          <button type="button" id="btn-issue-version" className={`btn-secondary${canEdit ? '' : ' is-inert-action'}`} data-react-door=""
             disabled={issue.disabled || issuing || !canEdit} title={issue.title}
             onClick={() => { void doIssue() }}>{issuing ? 'Submitting...' : issue.label}</button>
           <button type="button" id="btn-request-pricing-approval"
-            className={`btn-secondary${ask.hidden ? ' hidden' : ''}`} data-react-door=""
+            className={`btn-secondary${ask.hidden ? ' hidden' : ''}${canEdit ? '' : ' is-inert-action'}`} data-react-door=""
             disabled={asking || ask.disabled || !canEdit} title={ask.title}
             onClick={askNow}>{asking ? 'Requesting...' : ask.label}</button>
           {/* H1: named for the ACT, per the estate's button vocabulary - a verb

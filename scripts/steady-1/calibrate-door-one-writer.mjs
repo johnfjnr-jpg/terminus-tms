@@ -24,7 +24,7 @@ import { join } from 'node:path'
 const OUT = process.env.CAL_OUT ?? '.verify/steady-1/i2/cal'
 const SNAP = join(OUT, 'snapshots')
 const MARK = join(OUT, 'IN-FLIGHT')
-const FILES = ['frontend-react/src/reference/ReferencePanel.tsx', 'frontend/app.js', 'frontend-react/src/versions/VersionCard.tsx']
+const FILES = ['frontend-react/src/reference/ReferencePanel.tsx', 'frontend/app.js', 'frontend-react/src/versions/VersionCard.tsx', 'frontend-react/src/reference/KeyContacts.tsx']
 const key = (f) => f.replaceAll('/', '__')
 const sha = (b) => createHash('sha256').update(b).digest('hex')
 
@@ -82,6 +82,13 @@ const INJ = [
     to: '    el.disabled = notMine\n', check: 'D5:', name: 'opp-next-stage-btn' },
   { label: 'I3', what: 'Save version loses its door term', f: FILES[2],
     from: 'disabled={saving || !canEdit}', to: 'disabled={saving}', check: 'D4: on a record the user does not own, every group 1 and 2 control is disabled', name: 'btn-save-version' },
+  // Departure 5 (John 2026-12-10): the inert class on the marked buttons.
+  { label: 'I4', what: 'Save version loses its inert class when the door is closed', f: FILES[2],
+    from: "className={`btn-primary${canEdit ? '' : ' is-inert-action'}`}", to: 'className="btn-primary"',
+    check: 'D7: on a record the user does not own, every data-react-door button', name: 'btn-save-version inert false' },
+  { label: 'I5', what: 'the marked contact picker gains the inert class (the sweep never classed a field)', f: FILES[3],
+    from: '<select data-testid="kc-add-contact" value={addContact} data-react-door=""', to: '<select data-testid="kc-add-contact" value={addContact} data-react-door="" className={canEdit ? undefined : \'is-inert-action\'}',
+    check: 'D7: on a record the user does not own, every data-react-door button', name: 'kc-add-contact inert true' },
 ]
 
 const verdicts = []

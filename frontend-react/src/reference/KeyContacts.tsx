@@ -307,7 +307,7 @@ export function KeyContacts({ oppId, accountId, links, onChanged, canEdit = true
                     Add and leaving Record bare would put a dressed button
                     beside an undressed one in one card, which is worse than
                     the uniform default it replaced. */}
-                <button type="button" className="btn-sm" data-testid={`kc-record-${l.id}`} data-react-door=""
+                <button type="button" className={`btn-sm${canEdit ? '' : ' is-inert-action'}`} data-testid={`kc-record-${l.id}`} data-react-door=""
                   hidden={!armed[l.id]} disabled={busy || !canEdit}
                   onClick={() => { void record(l.id) }}>Save</button>
                </div>
@@ -377,7 +377,7 @@ export function KeyContacts({ oppId, accountId, links, onChanged, canEdit = true
             treatment - the same fault the retired New Lead Save had.
             `btn-sm` is what this estate puts on an add-row action:
             `tb-install-note-add` is the direct analogue. */}
-        <button type="button" className="btn-sm" data-testid="kc-add" data-react-door="" disabled={busy || !canEdit}
+        <button type="button" className={`btn-sm${canEdit ? '' : ' is-inert-action'}`} data-testid="kc-add" data-react-door="" disabled={busy || !canEdit}
           onClick={() => { void add() }}>Add</button>
       </div>
 

@@ -45,6 +45,13 @@ export interface ReferencePricing {
  * try to open it. Disabled while its write is in flight, on a Closed Won
  * record, and behind the ownership door like every other control here.
  */
+// STEADY_1 item 2, departure 5 (John 2026-12-10: the screen must look exactly
+// as before). The door sweep used to put this class on every action button of
+// an unowned record; it now skips the data-react-door ones, so their render
+// carries it whenever the door is closed. Buttons only: the sweep never
+// classed a field, so the key contact picker stays unclassed.
+export const INERT = 'is-inert-action'
+
 function PricingMethodRow({ pricing, canEdit }: { pricing: ReferencePricing, canEdit: boolean }) {
   return (
     <div className="field-row" data-field="pricingMethod" data-readonly="true">
@@ -53,6 +60,7 @@ function PricingMethodRow({ pricing, canEdit }: { pricing: ReferencePricing, can
         <div role="group" aria-labelledby="pm-label" className="pm-switch">
           {(['term_quote', 'commercials'] as const).map((m) => (
             <button key={m} type="button" data-testid={`pm-${m}`} aria-pressed={pricing.method === m} data-react-door=""
+              className={canEdit ? undefined : INERT}
               disabled={pricing.disabled || pricing.busy || !canEdit}
               onClick={() => { if (m !== pricing.method) pricing.onChoose(m) }}>{PRICING_METHOD_SHORT_LABELS[m]}</button>
           ))}

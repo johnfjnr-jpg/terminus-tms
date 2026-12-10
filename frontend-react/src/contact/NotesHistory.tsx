@@ -233,7 +233,7 @@ export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, re
           catching up with the behaviour, not a new behaviour. The save path is
           untouched. */}
       {!open || actionsInHeader
-        ? <button type="button" className="btn-sm" data-testid="cd-add-note-btn" {...doorMark}
+        ? <button type="button" className={`btn-sm${door === false ? ' is-inert-action' : ''}`} data-testid="cd-add-note-btn" {...doorMark}
             disabled={(open && !text.trim()) || door === false} onClick={onClick}>{open ? 'Save' : 'Add note'}</button>
         : null}
       {actionsInHeader && open
@@ -262,7 +262,7 @@ export function NotesHistory({ notes, onAdd, hasDirtyEdits, onConfirmDiscard, re
               ? null
               : (
                 <>
-                  <button type="button" className="btn-sm" data-testid="cd-add-note-btn" {...doorMark}
+                  <button type="button" className={`btn-sm${door === false ? ' is-inert-action' : ''}`} data-testid="cd-add-note-btn" {...doorMark}
                     disabled={!text.trim() || door === false} onClick={onClick}>Save</button>
                   <button type="button" className="btn-sm" data-testid="cd-note-discard"
                     onClick={() => { setOpen(false); setText('') }}>Discard</button>

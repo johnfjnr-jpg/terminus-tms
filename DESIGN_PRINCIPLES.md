@@ -10324,6 +10324,13 @@ prop passed only on the Opportunity view. *Rests on:* `canEditFields()`
 answering false on a view with no door, the Leads list among them, so reading
 it inside the component would disable Add note on every lead card.
 
+**And the screen looks exactly as before (John 2026-12-10, departure 5).** The
+sweep put `is-inert-action` (opacity 0.45, no pointer events) on every action
+button of an unowned record and never on a field. So the group 1 BUTTONS carry
+it from their own render whenever the door is closed, and the marked contact
+picker, a select, does not. Before-and-after captures of one unowned record at
+1240, Reference and Commercials, differ only in the live clock.
+
 Guarded by `scripts/probe-door-one-writer.mjs` (gate stage `browser door one
 writer`), calibrated by `scripts/steady-1/calibrate-door-one-writer.mjs`.
 
@@ -14352,6 +14359,30 @@ whole-table statements a run to about 20, and every page still reads the whole
 table. A future red on this test is investigated as a stall (the
 `fixtures.mjs:490` class), never retried. *(2026-11-24: since the index, no
 page reads the whole table. D6 is unchanged.)*
+
+# STEADY_1: NO SIGNED-IN CALLER FILTERS RECORDS BY NAME
+
+**Ruled by John 2026-12-10 (STEADY_1_DEC_BRIEF.md, item 3, option e1).**
+
+Measured 2026-12-10, read only: no code in `src/`, `frontend/` or
+`frontend-react/` filters `records` or `record_revisions` by `payload->>name`
+(a grep that finds the 16 callers in `scripts/` finds none there). Every such
+statement is sent by a script as `service_role`, chiefly `tearDown`.
+
+**What it means if that changes.** As `authenticated`, the same statement is a
+sequential scan of the whole table under RLS (7,032ms on 181,598 rows, John's
+block 4b). The PostgreSQL docs (section 39.5, Rules and Privileges) say an index
+scan cannot be chosen under RLS when the operator's function is not LEAKPROOF,
+and `textlike` / `texticlike` are not. So a signed-in name search needs its own
+design, not the trigram index. *Rests on:* no signed-in caller existing; a route
+that adds one re-opens this.
+
+**What does read as the user.** GET `/api/contacts`, `/api/accounts` and
+`/api/opportunities` build `createUserClient(request.jwt)`, so RLS runs on
+`records` and `record_revisions` with `auth.uid()` inline in the select policy.
+Their filters are leakproof equalities, so indexes stay usable; the per-row
+`auth.uid()` is the cost a `(select auth.uid())` wrapping (option e2) would
+remove.
 
 # TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
 
