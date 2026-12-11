@@ -130,6 +130,7 @@ Do not run git push. Pushes are John's alone.
 - GET /api/contacts, /api/accounts and /api/opportunities read the revisions with `const { data: revs } = await db...` and never check the error (Verification 8): a failed read lists records with empty payloads instead of failing. Found reading the routes for item 3, 2026-12-10; not fixed (rule 10). **FIRST for the next round** (contacts.js:124, accounts.js:117, opportunities.js:43). (2026-12-11 rulings, 2.)
 - e2 (wrapping the policies' uid check as `(select auth.uid())`) is decided next round on a cold GET /api/contacts measured after the purge (5 runs, server-side timing). (2026-12-11 rulings, 2.)
 - 5,130 harness-minted record types: identify what defines them (stage definitions or other tables) and whether they outlive the purge. (2026-12-11 rulings, 3.)
+- Migration C: `touch_record_freshness` skips a record that no longer exists (for example `insert ... select v_record_id, now() where exists (select 1 from records where id = v_record_id)`), so a hard delete of a record with a `document_details` row cannot fail on `record_freshness_record_id_fkey`. **Its behaviour inside a cascade (that the parent row is invisible to the child's AFTER DELETE trigger) is a reading of Postgres, not measured.** Found by the real purge's exit 1, 2026-12-11; the purge and purgeRun delete `document_details` explicitly instead. (2026-12-11 exit 1 rulings, 3.)
 
 ### Rulings of 2026-12-10 on the item 2 / item 3 / purge report, appended verbatim (John)
 
@@ -194,5 +195,17 @@ STEADY_1: John's ruling (2026-12-11), SUPERSEDES ruling 3 of the earlier paste a
 5. JOHN RUNS THE REAL PURGE himself. You verify afterwards (census, keep set unchanged) and report.
 
 Now: run a fresh dry run, then report its counts and the exact commands John runs, in order (create the sign-off marker, run the purge, and the analyze line for the SQL Editor). STOP. Nothing deletes.
+
+Do not run git push. Pushes are John's alone.
+
+### Rulings of 2026-12-11 on the purge exit 1 report, appended verbatim (John)
+
+STEADY_1: rulings on the purge exit 1 report (2026-12-11). Append verbatim and report the commit at the top of the next report.
+
+1. FIX A APPROVED: in phase 2, delete document_details explicitly, after the export and the both-filters check, before the records delete, with its count checked against the manifest. Red first: add a document (with document_details) to the engine probe's fixture; with the explicit delete removed under calibration the probe must fail with the 409 on record_freshness_record_id_fkey; restored, it passes. Restore byte-identical.
+2. SAME FIX IN purgeRun (scripts/fixtures.mjs): it is this round's code and relies on the same cascade. Delete document_details explicitly before records there too. Red first: a purgeRun fixture with a document fails with the 409 without the fix, passes with it.
+3. QUEUE migration C (the freshness trigger skips a record that no longer exists), for a later round, with your note that its behaviour inside a cascade is a reading of Postgres, not measured.
+4. THE RESTART: once 1 and 2 are committed and green, run a fresh dry run PINNED to PURGE_CUTOFF=2026-12-04T08:51:21.876Z. It must match the census exactly: records 100,085; every phase-1 child table 0; record_freshness 100,085, opportunity_details 12,991, document_details 10; keep 2,714. STOP on any difference.
+5. Report: the fix commits, the red/green evidence, the pinned dry-run counts, and the exact commands John runs next, in order (delete PURGE_IN_FLIGHT, make sure PURGE_SIGNED_OFF is in the folder for the date he runs, the purge command, the analyze line). STOP. Nothing deletes from this session.
 
 Do not run git push. Pushes are John's alone.
