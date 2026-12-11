@@ -415,6 +415,15 @@ not resolve it quietly.
     Same family as Verification 37, a rule that names a mechanism polices the
     mechanism rather than the effect: "ask for schema" named the wrong act.
 
+    **AND A BACKUP COMES FIRST, BECAUSE THERE IS NO OTHER. Set by John
+    2026-12-11, STEADY_1.** The Supabase project is on the FREE plan with NO
+    backups. **Before every migration John applies, and before any bulk delete
+    (the STEADY_1 purge), John takes a full logical backup to his Mac mini,
+    outside the repo, using commands Claude Code prepares and does not run.**
+    The commands keep schema and data in separate files, never write the
+    connection string into the repo or a report, and end with a check that the
+    files are non-empty and hold `records` and `record_revisions`.
+
 15. **ONE SESSION IS ONE WHOLE, AND A PARTIAL REPORTS WHAT IS NOT BUILT
     FIRST.** Round 3 of the migration, 2026-09-06.
 

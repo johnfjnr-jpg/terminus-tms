@@ -127,7 +127,9 @@ Do not run git push. Pushes are John's alone.
 - records_variant_idx (0 scans) and records_industry_id_idx (5 scans) look unused; review later. (2026-12-10 block, 4.)
 - Next Stage keeps two coordinated writers (refreshOppNextStageButton and the sweep via data-door-disabled); fold the door into the refresh in a later round. (2026-12-10 report rulings, item 2.)
 - Any signed-in name search on records/record_revisions meets a full scan under RLS (non-leakproof LIKE, docs 39.5). (2026-12-10 report rulings, item 3.)
-- GET /api/contacts, /api/accounts and /api/opportunities read the revisions with `const { data: revs } = await db...` and never check the error (Verification 8): a failed read lists records with empty payloads instead of failing. Found reading the routes for item 3, 2026-12-10; not fixed (rule 10).
+- GET /api/contacts, /api/accounts and /api/opportunities read the revisions with `const { data: revs } = await db...` and never check the error (Verification 8): a failed read lists records with empty payloads instead of failing. Found reading the routes for item 3, 2026-12-10; not fixed (rule 10). **FIRST for the next round** (contacts.js:124, accounts.js:117, opportunities.js:43). (2026-12-11 rulings, 2.)
+- e2 (wrapping the policies' uid check as `(select auth.uid())`) is decided next round on a cold GET /api/contacts measured after the purge (5 runs, server-side timing). (2026-12-11 rulings, 2.)
+- 5,130 harness-minted record types: identify what defines them (stage definitions or other tables) and whether they outlive the purge. (2026-12-11 rulings, 3.)
 
 ### Rulings of 2026-12-10 on the item 2 / item 3 / purge report, appended verbatim (John)
 
@@ -151,5 +153,32 @@ BROWSER PROBE SELF-PURGE: APPROVED as designed (purgeRun moves to scripts/fixtur
 PROCESS (new standing rule): every rulings paste is appended verbatim, and the next report names that commit at the top. A rulings block that is referenced but not in the brief is reported as the first line of the report.
 
 Then the round close as the brief sets it, once the purge dry run is reported and John has ruled on it.
+
+Do not run git push. Pushes are John's alone.
+
+### Rulings of 2026-12-11 on the departure 5 / dry run / self-purge report, appended verbatim (John)
+
+STEADY_1: rulings on the departure 5 / dry run / self-purge report (2026-12-11). Append verbatim and report the commit at the top of the next report. If the 2026-12-10 "FREE plan, NO backups" addition is not yet in the brief, append it now too (text below).
+
+JOHN'S SQL RESULTS (2026-12-10), for the record:
+- B: pg_stat_statements reset 2026-08-01, dealloc 0.
+- C2: service_role 101,399 calls / 109 shapes; postgres 20 / 14; authenticated 1 call = John's own block 4b EXPLAIN. No signed-in app caller. Item 3 e1 stands. (Block C's filter missed the $1-keyed shapes; fix it in the file for the record.)
+- E: the live foreign keys MATCH the dry run's child list and order, including converted_from_test_bed_id ON DELETE SET NULL (seeded in the keep set, accepted) and the NOT VALID audit_log and revision_exists keys.
+- G0 = 2; G (both accounts, any age): account_id 2,375/90 keep, installer 8/4, parent_account 13/0, parent_record 24,888/14.
+
+RULINGS:
+1. Departure 5: ACCEPTED, including no class on the contact picker.
+2. Item 3: purge first, then measure a cold GET /api/contacts (5 runs, server-side timing) after the purge. e2 is decided next round on that number. Queue, FIRST for the next round: the unchecked revisions reads in contacts.js:124, accounts.js:117, opportunities.js:43 (Verification 8).
+3. Queue: 5,130 harness-minted record types; identify what defines them (stage definitions or other tables) and whether they outlive the purge.
+4. The other 9 browser probes: switch to { purge: true } NOW, one run each, reported per probe. A probe whose purge STOPs by design keeps its old teardown and is queued with the stop's reason; do not weaken the stops.
+5. The real purge: WRITE the real-run script now as a separate commit. Requirements:
+   - every row is written to a local export (JSON lines, per table, per chunk) under ~/terminus-tms-backups/<date>/purge/ BEFORE its chunk deletes; the export path is outside the repo;
+   - every chunk re-derives its set with both filters and STOPS on any difference from the dry run's enumeration;
+   - it runs only with PURGE_APPROVED=1 and refuses to start unless a backup marker file John creates exists in ~/terminus-tms-backups/<date>/ (name it in the report);
+   - the census re-run afterwards must show zero in-scope rows remaining and the keep set unchanged.
+   Then re-run the dry run, and report: the real script's diff, the fresh dry-run counts, and the exact backup commands for John (checked against `npx supabase db dump --help`; schema and data to separate files; connection string never written anywhere in the repo or a report; a check that the files are non-empty and contain records and record_revisions). STOP there. Do not run the real purge.
+6. After the real purge (later, on John's approval): John runs `analyze public.records, public.record_revisions, public.audit_log;` in the SQL Editor. Then the full gate, merge --no-ff, merged gate, ls-remote, close-out ending "ready for John's push", STOP.
+
+BACKUP ADDITION (append if not already present): John's Supabase project is on the FREE plan with NO backups. Standing rule: before the real purge and before every migration John applies, John takes a full logical backup to his Mac mini, outside the repo, using commands Claude Code prepares and does not run.
 
 Do not run git push. Pushes are John's alone.
