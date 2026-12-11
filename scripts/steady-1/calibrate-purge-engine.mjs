@@ -13,6 +13,9 @@
 //   K5 the real script's manifest-absent refusal off -> R4 "refuses when the
 //      manifest has been consumed" (it then fails reading the absent file, so
 //      nothing can run)
+//   K6 the explicit document_details delete off (2026-12-11, fix A) -> R3 "the
+//      purge of a set holding a document COMPLETES" (the records delete then
+//      fails with the real run's 409 on record_freshness_record_id_fkey)
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -60,6 +63,10 @@ const INJ = [
     "if (!existsSync(mfile)) refuse(",
     "if (false) refuse(",
     'FAIL  R4: and, signed off, refuses when the manifest has been consumed'],
+  ['K6', 'the explicit document_details delete off', LIB,
+    "      if (wantDocs) {",
+    "      if (false) {",
+    'FAIL  R3: the purge of a set holding a document COMPLETES'],
 ]
 const out = []
 const stopNow = (why) => { restore(); rmSync(MARK); console.log(`STOP: ${why}`); process.exit(4) }

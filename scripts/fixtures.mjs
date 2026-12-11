@@ -331,6 +331,30 @@ export async function freshTestBed(tag) {
   return state
 }
 
+// ── A DOCUMENT WITH ITS document_details ROW (STEADY_1, 2026-12-11) ─────────
+//
+// The real purge's exit 1: document_details is a cascade child of records AND
+// carries the freshness trigger, so a records delete that cascades to it fails
+// on record_freshness_record_id_fkey. No fixture made a document, so no probe
+// had met it. Made the way the system makes one: a Test Bed of this tag, then
+// POST complete-document with a location (approve: false, so it stays a draft
+// and no gate moves). The document carries no name; tearDown reaches it as a
+// child of the tagged Test Bed.
+export async function freshDocument(tag) {
+  const bed = await freshTestBed(tag)
+  await api('POST', `/test-beds/${bed.bedId}/complete-document`, {
+    document_type: `${tag} document`, document_location: 'https://example.invalid/steady-1-purge', approve: false,
+  })
+  const db = admin()
+  const { data: docs, error } = await db.from('records').select('id').eq('parent_record_id', bed.bedId).eq('record_type', 'document').is('deleted_at', null)
+  if (error) throw new Error(`freshDocument: ${error.message}`)
+  if (docs.length !== 1) throw new Error(`freshDocument: expected one document under the bed, found ${docs.length}`)
+  const { count, error: dErr } = await db.from('document_details').select('record_id', { count: 'exact', head: true }).eq('record_id', docs[0].id)
+  if (dErr) throw new Error(`freshDocument details: ${dErr.message}`)
+  if (count !== 1) throw new Error(`freshDocument: the document has ${count} document_details rows, expected 1`)
+  return { ...bed, documentId: docs[0].id }
+}
+
 /**
  * A Contact the test user OWNS, created through the real route.
  *
@@ -950,6 +974,13 @@ export async function purgeRun(db, owner, runTags, ids, { mode = 'tags', floor =
     if (mode === 'tags') q = q.eq('created_by', owner).or(tagOr(runTags))
     must(await q.select('id'), 'revisions')
   }
+  // 4b. document_details, EXPLICITLY, before the records (John 2026-12-11,
+  // after the real purge's exit 1). It is a cascade child of records AND
+  // carries the freshness trigger, whose AFTER DELETE upserts record_freshness
+  // for the record: inside a records delete that record is already gone and
+  // the foreign key refuses it (409, record_freshness_record_id_fkey). Here the
+  // record still exists, so the trigger only refreshes a row that is there.
+  for (const c of chunks(all)) must(await db.from('document_details').delete().in('record_id', c).select('record_id'), 'document details')
   // 5. Records, a record before anything in the set it points at.
   let left = owned
   while (left.length) {

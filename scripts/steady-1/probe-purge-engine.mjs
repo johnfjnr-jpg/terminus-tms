@@ -19,6 +19,12 @@
 //   R3 a clean run: every row deleted was exported first (the export's line
 //      counts equal the manifest's, table by table), no row of the set is left
 //      anywhere, and the census reads 0 in scope with the keep set unchanged.
+//      The fixture includes a Test Bed with a DOCUMENT and its
+//      document_details row (2026-12-11, the real purge's exit 1):
+//      document_details carries the freshness trigger and is a cascade child
+//      of records, so the engine deletes it explicitly before the records, and
+//      R3 asserts the purge of such a set COMPLETES (no 409 on
+//      record_freshness_record_id_fkey).
 //   R4 the real script refuses without PURGE_APPROVED=1, refuses without
 //      John's sign-off marker (PURGE_SIGNED_OFF), and, with the marker in
 //      place, refuses when manifest.json is absent: the state a run leaves
@@ -35,7 +41,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { freshOpportunity, tearDown, residueOf, purgeRun, admin } from '../fixtures.mjs'
+import { freshOpportunity, freshDocument, tearDown, residueOf, purgeRun, admin } from '../fixtures.mjs'
 import { buildManifest, purgeFromManifest, censusAfter, manifestTotals, PurgeStop, walk, PTRS, SIGN_OFF_MARKER } from './purge-lib.mjs'
 
 const TAG = process.argv[2] ?? 'purgeengine'
@@ -50,6 +56,7 @@ const filesIn = (d) => (existsSync(d) ? readdirSync(d, { recursive: true }).filt
 const linesIn = (d, sub) => filesIn(join(d, sub)).reduce((n, f) => n + readFileSync(join(d, sub, f), 'utf8').split('\n').filter(Boolean).length, 0)
 
 const fx = await freshOpportunity(TAG)
+const doc = await freshDocument(TAG)
 const td = await tearDown(TAG)
 const ids = td.removed.map((r) => r.id)
 const cutoff = new Date(Date.now() + 1000).toISOString()
@@ -63,6 +70,7 @@ let purged = false
 try {
   const before = await residueOf(ids)
   check('precondition: the soft-deleted fixture has rows in several tables', ids.length >= 2 && Object.keys(before).length >= 4, `${ids.length} records; ${JSON.stringify(before)}`)
+  check('precondition: the set holds the document and its document_details row', ids.includes(doc.documentId) && before['document_details.record_id'] === 1, `document in set: ${ids.includes(doc.documentId)}; document_details ${before['document_details.record_id'] ?? 0}`)
   let m = await manifestFor()
 
   // R1
@@ -88,13 +96,14 @@ try {
   // R3
   m = await manifestFor()
   const want = manifestTotals(m)
-  const deleted = await purgeFromManifest(db, m, { exportDir: join(OUT, 'r3'), recordChunk: 1 })
-  purged = true
+  let deleted = {}, r3err = null
+  try { deleted = await purgeFromManifest(db, m, { exportDir: join(OUT, 'r3'), recordChunk: 1 }); purged = true } catch (e) { r3err = e.message }
+  check('R3: the purge of a set holding a document COMPLETES (no 409 on record_freshness_record_id_fkey)', r3err === null, r3err ?? 'completed')
   const exported = { records: linesIn(join(OUT, 'r3'), '2-records/records') }
   for (const t of Object.keys(m.chunks[0].children)) exported[t] = linesIn(join(OUT, 'r3'), `1-children/${t}`)
   for (const t of Object.keys(m.chunks[0].cascades)) exported[`${t} (cascade)`] = linesIn(join(OUT, 'r3'), `2-records/${t}`)
   const agree = Object.keys(want).every((k) => want[k] === exported[k] && want[k] === (deleted[k] ?? 0))
-  check('R3: every row deleted was exported first, table by table, as the manifest named', agree && want.records > 0 && want.audit_log > 0 && want.record_revisions > 0,
+  check('R3: every row deleted was exported first, table by table, as the manifest named', agree && want.records > 0 && want.audit_log > 0 && want.record_revisions > 0 && want['document_details (cascade)'] === 1,
     `manifest ${JSON.stringify(want)}; exported ${JSON.stringify(exported)}; deleted ${JSON.stringify(deleted)}`)
   const left = await residueOf(ids)
   check('R3: no row of the set is left in any table', Object.keys(left).length === 0, JSON.stringify(left))
@@ -105,8 +114,10 @@ try {
     const left = await residueOf(ids)
     const still = (await walk(db, 'records', 'id', (q) => q.in('id', ids))).map((r) => r.id)
     if (Object.keys(left).length && still.length) {
-      const r = await purgeRun(db, owner, [TAG], still, { mode: 'floor', floor: new Date(Date.now() - 3600000).toISOString() })
-      console.log(`cleanup: purgeRun removed ${r.purged} records after an early stop`)
+      try {
+        const r = await purgeRun(db, owner, [TAG], still, { mode: 'floor', floor: new Date(Date.now() - 3600000).toISOString() })
+        console.log(`cleanup: purgeRun removed ${r.purged} records after an early stop`)
+      } catch (e) { console.log(`cleanup: purgeRun FAILED, ${still.length} soft-deleted fixture records left: ${e.message}`) }
     }
   }
 }

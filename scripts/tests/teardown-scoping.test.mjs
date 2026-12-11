@@ -504,17 +504,25 @@ async function purgeRun(db, owner, runTags, created) {
 // teardown touches whose population is over the cap: 2,370 rows against
 // track_approvers' 5. Exercising the helper on a table of five would prove
 // nothing, which is R2's population clause in a different costume.
+//
+// RE-POINTED 2026-12-11 to `audit_log` (STEADY_1; the paragraph above is left
+// as written). The real purge's phase 1 removed the probe residue's requests
+// and left transition_requests at 286, under the cap, so this test went red
+// because the estate got cleaner: it was resting on litter (Verification 9).
+// audit_log is another table teardown touches and held 15,521 rows after the
+// purge's phase 1, which is where the child tables now stay. It too can be
+// purged down, so a test that builds its own supra-cap population is queued.
 test('the paging helper returns a whole supra-cap table, not its first page', async () => {
   const { admin, pagedSelect, pagedSelectIn } = await import('../fixtures.mjs')
   const { unrangedForCalibration } = await import('../lib/unbounded-selects.mjs')
   const db = admin()
-  const { count: exact, error } = await db.from('transition_requests')
+  const { count: exact, error } = await db.from('audit_log')
     .select('id', { count: 'exact', head: true })
   assert.equal(error, null, `count failed: ${error?.message}`)
   assert.ok(exact > 1000,
-    `transition_requests holds ${exact} rows, at or under the cap, so this proves nothing`)
+    `audit_log holds ${exact} rows, at or under the cap, so this proves nothing`)
 
-  const all = await pagedSelect(() => db.from('transition_requests').select('id'), 'all requests')
+  const all = await pagedSelect(() => db.from('audit_log').select('id'), 'all audit rows')
   console.log(`    pagedSelect: ${all.length} of ${exact} (exact count), cap 1000`)
   assert.equal(all.length, exact, 'the helper returned less than the table holds')
   assert.equal(new Set(all.map((r) => r.id)).size, all.length,
@@ -526,14 +534,14 @@ test('the paging helper returns a whole supra-cap table, not its first page', as
   // unranged read is a different thing from an overlooked one, and the code
   // should say which it is.
   const { data: onePage } = await unrangedForCalibration(
-    db.from('transition_requests').select('id'))
+    db.from('audit_log').select('id'))
   assert.equal(onePage.length, 1000, 'the unranged query no longer caps at 1000; re-derive this test')
 
   // And the `.in()` chunker, which fails on URL LENGTH rather than on the cap:
   // a different limit, the same class. IN_CHUNK is 150, so this needs more
   // than 150 ids to exercise more than one chunk.
   const ids = all.slice(0, 400).map((r) => r.id)
-  const back = await pagedSelectIn('transition_requests', 'id', 'id', ids, 'chunked')
+  const back = await pagedSelectIn('audit_log', 'id', 'id', ids, 'chunked')
   console.log(`    pagedSelectIn: ${back.length} rows over ${ids.length} ids in chunks of 150`)
   assert.equal(back.length, ids.length, 'the chunker lost rows across chunk boundaries')
   assert.equal(new Set(back.map((r) => r.id)).size, ids.length, 'the chunker returned a row twice')

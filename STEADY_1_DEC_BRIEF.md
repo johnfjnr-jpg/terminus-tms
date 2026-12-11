@@ -131,6 +131,7 @@ Do not run git push. Pushes are John's alone.
 - e2 (wrapping the policies' uid check as `(select auth.uid())`) is decided next round on a cold GET /api/contacts measured after the purge (5 runs, server-side timing). (2026-12-11 rulings, 2.)
 - 5,130 harness-minted record types: identify what defines them (stage definitions or other tables) and whether they outlive the purge. (2026-12-11 rulings, 3.)
 - Migration C: `touch_record_freshness` skips a record that no longer exists (for example `insert ... select v_record_id, now() where exists (select 1 from records where id = v_record_id)`), so a hard delete of a record with a `document_details` row cannot fail on `record_freshness_record_id_fkey`. **Its behaviour inside a cascade (that the parent row is invisible to the child's AFTER DELETE trigger) is a reading of Postgres, not measured.** Found by the real purge's exit 1, 2026-12-11; the purge and purgeRun delete `document_details` explicitly instead. (2026-12-11 exit 1 rulings, 3.)
+- teardown-scoping's "paging helper returns a whole supra-cap table" test rested on litter: the purge's phase 1 left `transition_requests` at 286 rows and the test went red. Re-pointed to `audit_log` (15,521 rows) on 2026-12-11 as a documented position, so the fix A commit could pass its hook. `audit_log` can also be purged down, so queue: the test builds its own supra-cap population (Verification 9, the litter clause). (Found committing fix A, 2026-12-11.)
 
 ### Rulings of 2026-12-10 on the item 2 / item 3 / purge report, appended verbatim (John)
 

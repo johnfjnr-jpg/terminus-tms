@@ -323,6 +323,20 @@ export async function purgeFromManifest(db, manifest, { exportDir, log = () => {
       }
       for (const t of CASCADES) exportRows(join(exportDir, '2-records', t), `${tag}.jsonl`, cas[t])
       exportRows(join(exportDir, '2-records', 'records'), `${tag}.jsonl`, recRows)
+      // document_details goes EXPLICITLY, before the records (John 2026-12-11,
+      // fix A, after the real run's exit 1). It is a cascade child of records
+      // AND carries the freshness trigger (20260902000002), whose AFTER DELETE
+      // upserts record_freshness for old.record_id: inside a records delete
+      // that is a record the statement has just removed, and the foreign key
+      // refuses it (409, record_freshness_record_id_fkey). Deleted here, while
+      // the record still exists, the trigger only refreshes a row that is
+      // there. Exported above, re-derived equal to the manifest above, and its
+      // count checked against the manifest's.
+      const wantDocs = sub.reduce((k, r) => k + (cascadeOf.document_details?.get(r) ?? 0), 0)
+      if (wantDocs) {
+        const gone = must(await db.from('document_details').delete().in('record_id', sub).select('record_id'), 'delete document_details')
+        if (gone.length !== wantDocs) throw new Error(`record chunk ${n}: deleted ${gone.length} document_details rows, the manifest names ${wantDocs}`)
+      }
       add('records', await deleteIds(db, 'records', sub, (q) => q.in('owner_id', [...P]).lt('deleted_at', cutoff)))
       for (const t of CASCADES) {
         const left = await count(db.from(t).select('record_id', { count: 'exact', head: true }).in('record_id', sub), `${t} after`)

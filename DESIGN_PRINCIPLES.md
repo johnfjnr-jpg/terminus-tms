@@ -14455,6 +14455,21 @@ has changed; the rename also covers a stop that deleted nothing. Dropped by the
 same ruling: a resume mode, an approval/request/version fixture, a timing
 measurement and an `account_id` index.
 
+**Updated 2026-12-11, after the real run's exit 1 (John's fix A; the
+paragraphs above are left as written).** `document_details` is deleted
+EXPLICITLY, after the export and the both-filters check and before the records,
+with its count checked against the manifest's, both in the engine and in
+`purgeRun`. It is a cascade child of `records` and also carries the freshness
+trigger (`20260902000002`), whose AFTER DELETE upserts `record_freshness` for
+the record; inside a records delete that record is already gone and the
+foreign key refuses it. The real run deleted every phase-1 child and 625
+records, then stopped on the first record chunk holding a document, with that
+statement rolled back. *Rests on:* `document_details` being the only cascade
+child that carries the trigger (read from the migrations, not from
+`pg_trigger`). The schema fix (the trigger skipping a record that no longer
+exists) is queued as migration C; its behaviour inside a cascade is a reading
+of Postgres, not measured.
+
 # TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
 
 **Ruled by John 2026-11-26, TIDY_1 D3. A rule change, recorded at the moment it was decided; the build applies it.**
