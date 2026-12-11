@@ -14407,6 +14407,38 @@ Their filters are leakproof equalities, so indexes stay usable; the per-row
 `auth.uid()` is the cost a `(select auth.uid())` wrapping (option e2) would
 remove.
 
+**Updated 2026-12-11 (John's ruling 2):** e2 is decided next round, on a cold
+GET `/api/contacts` measured after the purge (5 runs, server-side timing).
+
+# STEADY_1: THE REAL PURGE DELETES ONLY WHAT THE DRY RUN'S MANIFEST NAMES
+
+**Ruled by John 2026-12-11 (STEADY_1_DEC_BRIEF.md, ruling 5).** Written, not run;
+it runs only on John's approval, after his backup.
+
+**One enumeration, two scripts.** The enumeration, the keep set and the stops
+S1 to S3 moved out of the dry run into `scripts/steady-1/purge-lib.mjs`
+unchanged, and both the dry run and the real run call it. The dry run writes a
+MANIFEST outside the repository (`~/terminus-tms-backups/<date>/purge/`) naming,
+chunk by chunk, every row the real run may delete, and its totals must agree
+with the dry run's own counts, which are computed a different way. *Rests on:* a
+second copy of the enumeration would be a second reader of the set
+(Verification 20); the set the advisor reviewed must be the set deleted by
+construction.
+
+**The real run re-derives everything and compares, rather than trusting
+either side.** It re-runs the whole enumeration with the MANIFEST's cutoff
+(never its own clock, which would let records age into scope between the two
+runs), and stops unless the deletion and keep sets are identical. Each chunk then
+re-derives its records with both filters and every child table's rows, compares
+them with the manifest, and exports them as JSON lines, fsynced and read back,
+before its first delete. **So a stop leaves the chunk as it found it.**
+
+**Two markers, two jobs.** `BACKUP_TAKEN_AND_CHECKED` is John's, created by
+hand; the script refuses without it and never creates it. `PURGE_IN_FLIGHT` is
+the script's own, written before the first delete and removed only after the
+census passes, so a run that stopped part way refuses the next run instead of
+comparing against a half-deleted set (Verification 44's in-flight marker).
+
 # TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
 
 **Ruled by John 2026-11-26, TIDY_1 D3. A rule change, recorded at the moment it was decided; the build applies it.**
