@@ -182,3 +182,17 @@ RULINGS:
 BACKUP ADDITION (append if not already present): John's Supabase project is on the FREE plan with NO backups. Standing rule: before the real purge and before every migration John applies, John takes a full logical backup to his Mac mini, outside the repo, using commands Claude Code prepares and does not run.
 
 Do not run git push. Pushes are John's alone.
+
+### Ruling of 2026-12-11 superseding the backup parts above, appended verbatim (John)
+
+STEADY_1: John's ruling (2026-12-11), SUPERSEDES ruling 3 of the earlier paste and the backup parts of both. Append verbatim and report the commit.
+
+1. NO BACKUP. John's data is test data or quick to re-enter. The standing "backup before every migration" rule in CLAUDE.md becomes: a backup is at John's discretion. Update rule 14 to say so. Do not prepare backup commands.
+2. DROPPED: the resume mode, the extra approval/request/version fixture, the timing measurement and the account_id index. The database's foreign keys enforce the order; a stop leaves test data part-cleaned, which is harmless.
+3. AFTER A STOP: John deletes PURGE_IN_FLIGHT by hand, re-runs the dry run (fresh manifest), and runs the real purge again. Make sure a fresh dry run supersedes a stopped run's manifest, and document this in three lines in docs/PROBES.md.
+4. The marker BACKUP_TAKEN_AND_CHECKED stays as John's deliberate sign-off that he means to purge; he creates it by hand. Rename it in the report if a clearer name fits (e.g. PURGE_SIGNED_OFF), with the script and test updated to match.
+5. JOHN RUNS THE REAL PURGE himself. You verify afterwards (census, keep set unchanged) and report.
+
+Now: run a fresh dry run, then report its counts and the exact commands John runs, in order (create the sign-off marker, run the purge, and the analyze line for the SQL Editor). STOP. Nothing deletes.
+
+Do not run git push. Pushes are John's alone.
