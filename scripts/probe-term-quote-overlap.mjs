@@ -165,7 +165,7 @@ try {
   check('the draft fixture was a term version', draft?.kind === 'term_quote')
 } finally {
   await browser?.close()
-  await tearDown(TAG)
+  await tearDown(TAG, { purge: true })
 }
 const failed = results.filter((x) => !x).length
 console.log(`\n${results.length - failed}/${results.length} checks passed`)

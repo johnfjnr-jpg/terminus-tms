@@ -45,6 +45,19 @@ try {
 } finally {
   // P3
   const td = await tearDown(TAG, { purge: true })
+  // A half-run purge (only ever under a calibration that removes a stop) can
+  // delete a record's revisions and then fail on the record, which leaves it
+  // LIVE and nameless, so the tag can no longer find it. Found 2026-12-11: one
+  // live contact from calibrate-purge-run's J2. The fixture's own ids are
+  // therefore checked directly, and anything still live is soft deleted and
+  // reported, never left.
+  const { data: stillLive, error: slErr } = await db.from('records').select('id').in('id', ids).is('deleted_at', null).range(0, ids.length)
+  if (slErr) throw new Error(`still-live check: ${slErr.message}`)
+  if (stillLive.length) {
+    const { error: sdErr } = await db.from('records').update({ deleted_at: new Date().toISOString() }).in('id', stillLive.map((r) => r.id)).eq('owner_id', owner)
+    if (sdErr) throw new Error(`soft delete of the stragglers: ${sdErr.message}`)
+  }
+  check('P3: no fixture record outlived the teardown live', stillLive.length === 0, `${stillLive.length} soft deleted by id`)
   const left = await residueOf(ids)
   check('P3: tearDown({ purge: true }) purges the run: no row of its records in any table',
     td.purged === ids.length && Object.keys(left).length === 0, `purged ${td.purged} of ${ids.length}; left ${JSON.stringify(left)}`)

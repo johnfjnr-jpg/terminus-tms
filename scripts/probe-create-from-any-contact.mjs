@@ -315,7 +315,7 @@ try {
       if (!r.deleted_at && r.owner_id !== ME) await handOver(rid, ME)
     } catch (e) { failures.push(`hand back ${rid}: ${e.message}`) }
   }
-  try { await tearDown(TAG) } catch (e) { failures.push(`tearDown: ${e.message}`) }
+  try { await tearDown(TAG, { purge: true }) } catch (e) { failures.push(`tearDown: ${e.message}`) }
   // ZERO LIVE RECORDS OF THIS RUN'S TAG, re-queried (Verification 11): the
   // tracked ids, plus a FRESH tag scan. If that scan fails, the tracked ids are
   // still checked and the failure is reported: zero is then not proven.

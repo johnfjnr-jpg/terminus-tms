@@ -816,6 +816,10 @@ export async function tearDown(explicitTag, { purge = false } = {}) {
   // growing. The soft delete above has already happened and been re-queried;
   // the purge removes what is left of exactly that set.
   const purged = purge ? (await purgeRun(db, TEST_USER_ID, tags, live.map((r) => r.id), { mode: 'floor', floor: RUN_FLOOR })).purged : 0
+  // A positive record that the purge RAN (Verification 12's sharpest form): a
+  // probe that purged nothing and one that never asked look identical in the
+  // database afterwards, so the line is the witness. 2026-12-11, ruling 4.
+  if (purge) console.log(`tearDown: purged ${purged} records of ${tags.join(', ')} and every row under them`)
   return { removed: live, remaining: 0, tags, handedBack: handedRows.length, purged }
 }
 

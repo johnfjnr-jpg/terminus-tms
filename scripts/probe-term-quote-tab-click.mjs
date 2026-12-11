@@ -872,7 +872,7 @@ try {
 } finally {
   section('teardown')
   await browser?.close()
-  await tearDown([TAG, `${TAG}x`])
+  await tearDown([TAG, `${TAG}x`], { purge: true })
   printSections()
 }
 const failed = results.filter((x) => !x).length

@@ -154,7 +154,7 @@ try {
   await page.screenshot({ path: `${SHOT_DIR}/build-1440-won-headline-${TAG}.png` })
 } finally {
   await browser?.close()
-  await tearDown(TAG)
+  await tearDown(TAG, { purge: true })
 }
 const failed = results.filter((x) => !x).length
 console.log(`\n${results.length - failed}/${results.length} checks passed`)

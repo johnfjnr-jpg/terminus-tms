@@ -304,7 +304,7 @@ try {
   check('no uncaught page error', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 300))
 } finally {
   await browser?.close()
-  for (const t of tags) await tearDown(t)
+  for (const t of tags) await tearDown(t, { purge: true })
 }
 const failed = results.filter((x) => !x).length
 console.log(`\n${results.length - failed}/${results.length} checks passed`)
