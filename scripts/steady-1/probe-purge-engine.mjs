@@ -19,8 +19,12 @@
 //   R3 a clean run: every row deleted was exported first (the export's line
 //      counts equal the manifest's, table by table), no row of the set is left
 //      anywhere, and the census reads 0 in scope with the keep set unchanged.
-//   R4 the real script refuses without PURGE_APPROVED=1, and refuses without
-//      the backup marker.
+//   R4 the real script refuses without PURGE_APPROVED=1, refuses without
+//      John's sign-off marker (PURGE_SIGNED_OFF), and, with the marker in
+//      place, refuses when manifest.json is absent: the state a run leaves
+//      after it consumes (renames) the manifest, so a stopped run's manifest
+//      is never used twice. The rename itself is in the real script, after the
+//      re-enumeration, and is read, not executed, here.
 //
 // Limit, stated: this fixture has no approvals, transition requests or
 // versions, so those tables' paths run with empty sets here. They were
@@ -28,11 +32,11 @@
 // sense that the order is the same; the engine's handling of them is read, not
 // measured.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { freshOpportunity, tearDown, residueOf, purgeRun, admin } from '../fixtures.mjs'
-import { buildManifest, purgeFromManifest, censusAfter, manifestTotals, PurgeStop, walk, PTRS } from './purge-lib.mjs'
+import { buildManifest, purgeFromManifest, censusAfter, manifestTotals, PurgeStop, walk, PTRS, SIGN_OFF_MARKER } from './purge-lib.mjs'
 
 const TAG = process.argv[2] ?? 'purgeengine'
 const results = []
@@ -114,7 +118,15 @@ if (existsSync(join(homedir(), 'terminus-tms-backups', FAKE))) throw new Error(`
 const a = run({})
 check('R4: the real script refuses without PURGE_APPROVED=1', a.status === 3 && /PURGE_APPROVED=1 is not set/.test(a.stderr), `exit ${a.status}: ${a.stderr.trim()}`)
 const b = run({ PURGE_APPROVED: '1', PURGE_DATE: FAKE })
-check('R4: and refuses without the backup marker', b.status === 3 && /no backup marker/.test(b.stderr), `exit ${b.status}: ${b.stderr.trim()}`)
+check('R4: and refuses without the sign-off marker', b.status === 3 && /no sign-off marker/.test(b.stderr), `exit ${b.status}: ${b.stderr.trim()}`)
+const fakeDir = join(homedir(), 'terminus-tms-backups', FAKE)
+try {
+  mkdirSync(join(fakeDir, 'purge'), { recursive: true })
+  writeFileSync(join(fakeDir, SIGN_OFF_MARKER), 'probe-purge-engine R4, removed at once\n')
+  const c = run({ PURGE_APPROVED: '1', PURGE_DATE: FAKE })
+  check('R4: and, signed off, refuses when the manifest has been consumed (absent)', c.status === 3 && /no manifest at/.test(c.stderr), `exit ${c.status}: ${c.stderr.trim()}`)
+} finally { rmSync(fakeDir, { recursive: true, force: true }) }
+check('R4: the fake date folder is gone again', !existsSync(fakeDir))
 
 const failed = results.filter((x) => !x).length
 console.log(`\n${results.length - failed}/${results.length} checks passed`)

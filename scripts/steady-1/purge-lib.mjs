@@ -5,7 +5,7 @@
 //   purge-probe-residue.mjs  the DRY RUN. Enumerates, prints the would-delete
 //                            counts, and writes the manifest. No delete.
 //   purge-probe-residue-real.mjs  the REAL RUN. Refuses without
-//                            PURGE_APPROVED=1 and John's backup marker,
+//                            PURGE_APPROVED=1 and John's sign-off marker,
 //                            re-enumerates, STOPS unless it matches the
 //                            manifest exactly, then deletes chunk by chunk,
 //                            exporting every row first.
@@ -85,8 +85,10 @@ export const backupDir = (date = process.env.PURGE_DATE ?? localDate()) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`PURGE_DATE must be YYYY-MM-DD, got ${date}`)
   return join(homedir(), 'terminus-tms-backups', date)
 }
-// The file John creates, by hand, once he has taken and checked the backup.
-export const BACKUP_MARKER = 'BACKUP_TAKEN_AND_CHECKED'
+// The file John creates, by hand, as his deliberate sign-off that he means to
+// purge (ruled 2026-12-11; it was BACKUP_TAKEN_AND_CHECKED until a backup
+// became John's discretion). The scripts never create it.
+export const SIGN_OFF_MARKER = 'PURGE_SIGNED_OFF'
 export const MANIFEST = 'manifest.json'
 export const IN_FLIGHT = 'PURGE_IN_FLIGHT'
 

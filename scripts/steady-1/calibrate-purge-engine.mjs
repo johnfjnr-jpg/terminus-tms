@@ -7,9 +7,12 @@
 //   K1 phase 1 exports nothing           -> R3 "every row deleted was exported first"
 //   K2 the both-filters re-derivation off -> R2 must fire
 //   K3 the child-row comparison off       -> R1 must fire
-//   K4 the real script's marker check off -> R4 "refuses without the backup marker"
+//   K4 the real script's marker check off -> R4 "refuses without the sign-off marker"
 //      (it still refuses, on the missing manifest, so nothing can run: the fake
 //      date's folder does not exist, which the probe asserts before spawning)
+//   K5 the real script's manifest-absent refusal off -> R4 "refuses when the
+//      manifest has been consumed" (it then fails reading the absent file, so
+//      nothing can run)
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -50,9 +53,13 @@ const INJ = [
     "      if (false) stopWith(",
     'FAIL  R1: a child row added after the manifest STOPS'],
   ['K4', "the real script's marker check off", REAL,
-    "if (!existsSync(join(dir, BACKUP_MARKER))) refuse(",
+    "if (!existsSync(join(dir, SIGN_OFF_MARKER))) refuse(",
     "if (false) refuse(",
-    'FAIL  R4: and refuses without the backup marker'],
+    'FAIL  R4: and refuses without the sign-off marker'],
+  ['K5', 'the manifest-absent refusal off', REAL,
+    "if (!existsSync(mfile)) refuse(",
+    "if (false) refuse(",
+    'FAIL  R4: and, signed off, refuses when the manifest has been consumed'],
 ]
 const out = []
 const stopNow = (why) => { restore(); rmSync(MARK); console.log(`STOP: ${why}`); process.exit(4) }

@@ -1,22 +1,28 @@
 #!/usr/bin/env node
 // STEADY_1 purge of probe residue: THE REAL RUN (John's ruling 5, 2026-12-11).
-// NOT RUN BY CLAUDE CODE. It runs only when John runs it, after his backup.
+// NOT RUN BY CLAUDE CODE. John runs it himself (ruled 2026-12-11).
 //
 // It deletes nothing the dry run did not name. The sequence, and every step is
 // a stop if it fails:
 //
 //   1. PURGE_APPROVED=1 must be set.
-//   2. ~/terminus-tms-backups/<date>/BACKUP_TAKEN_AND_CHECKED must exist. John
-//      creates it by hand after taking and checking the backup; this script
-//      never creates it. <date> is today (local), or PURGE_DATE=YYYY-MM-DD.
+//   2. ~/terminus-tms-backups/<date>/PURGE_SIGNED_OFF must exist: John's
+//      deliberate sign-off that he means to purge, created by hand; this
+//      script never creates it. <date> is today (local), or PURGE_DATE.
 //   3. ~/terminus-tms-backups/<date>/purge/PURGE_IN_FLIGHT must NOT exist. It
 //      is written before the first delete and removed only after the census
-//      passes, so its presence means an earlier run stopped part way: restore
-//      from that run's export, or re-run the dry run, before trying again.
+//      passes, so its presence means an earlier run stopped part way. After a
+//      stop (ruled 2026-12-11): John deletes it by hand, re-runs the dry run
+//      for a fresh manifest, and runs this again. A stop leaves test data part
+//      cleaned, which is harmless; the foreign keys enforce the order.
 //   4. The manifest (~/terminus-tms-backups/<date>/purge/manifest.json, written
 //      by the dry run that day) is read, and the WHOLE enumeration is re-run
 //      with the manifest's own cutoff. The deletion set and the keep set must
-//      equal the manifest's exactly, and S1, S2 and S3 must pass again.
+//      equal the manifest's exactly, and S1, S2 and S3 must pass again. Then,
+//      before the first delete, manifest.json is renamed to
+//      manifest.consumed-<time>.json, so a manifest is used by at most one
+//      run: after a stop the next run refuses until a fresh dry run has
+//      written a new one, and the fresh one supersedes the stopped run's.
 //   5. Phase 1, chunk by chunk (200 records): the chunk's records re-derive
 //      with BOTH filters (owner in the two probe accounts AND deleted_at before
 //      the cutoff); every child table's rows re-derive and must equal the
@@ -38,9 +44,9 @@
 //
 //   PURGE_APPROVED=1 node --env-file=.env scripts/steady-1/purge-probe-residue-real.mjs
 import { createClient } from '@supabase/supabase-js'
-import { readFileSync, writeFileSync, existsSync, unlinkSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, unlinkSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { PurgeStop, chunksOf, probeAccounts, enumerate, recheckChunks, purgeFromManifest, censusAfter, backupDir, BACKUP_MARKER, MANIFEST, IN_FLIGHT } from './purge-lib.mjs'
+import { PurgeStop, chunksOf, probeAccounts, enumerate, recheckChunks, purgeFromManifest, censusAfter, backupDir, SIGN_OFF_MARKER, MANIFEST, IN_FLIGHT } from './purge-lib.mjs'
 
 const say = (s = '') => console.log(s)
 const refuse = (why) => { console.error(`REFUSED: ${why}`); process.exit(3) }
@@ -48,12 +54,12 @@ const stop = (why) => { console.error(`\nSTOP: ${why}`); process.exit(2) }
 
 if (process.env.PURGE_APPROVED !== '1') refuse('PURGE_APPROVED=1 is not set. This is the real purge; it runs only on John\'s approval.')
 const dir = backupDir()
-if (!existsSync(join(dir, BACKUP_MARKER))) refuse(`no backup marker. John creates ${join(dir, BACKUP_MARKER)} by hand once the backup is taken and checked.`)
+if (!existsSync(join(dir, SIGN_OFF_MARKER))) refuse(`no sign-off marker. John creates ${join(dir, SIGN_OFF_MARKER)} by hand when he means to purge.`)
 const purgeDir = join(dir, 'purge')
 const flight = join(purgeDir, IN_FLIGHT)
-if (existsSync(flight)) refuse(`${flight} exists: an earlier run stopped part way. Restore from its export or re-run the dry run before trying again.`)
+if (existsSync(flight)) refuse(`${flight} exists: an earlier run stopped part way. Delete it by hand, re-run the dry run for a fresh manifest, then run this again.`)
 const mfile = join(purgeDir, MANIFEST)
-if (!existsSync(mfile)) refuse(`no manifest at ${mfile}. Run the dry run first, the same day.`)
+if (!existsSync(mfile)) refuse(`no manifest at ${mfile}. Run the dry run first, the same day (a manifest is consumed by the run that uses it).`)
 
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } })
 try {
@@ -75,7 +81,10 @@ try {
   say(`re-enumerated: ${del.size} to delete and ${keep.size} kept, both equal to the manifest; S1, S2 and S3 pass`)
 
   mkdirSync(purgeDir, { recursive: true })
-  writeFileSync(flight, `started ${new Date().toISOString()}\n`)
+  const consumed = join(purgeDir, `manifest.consumed-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+  renameSync(mfile, consumed)
+  if (existsSync(mfile) || !existsSync(consumed)) stop('the manifest could not be marked consumed; nothing was deleted')
+  writeFileSync(flight, `started ${new Date().toISOString()}; manifest of ${manifest.created}, now ${consumed}\n`)
   const exportDir = join(purgeDir, `export-${new Date().toISOString().replace(/[:.]/g, '-')}`)
   const deleted = await purgeFromManifest(db, manifest, { exportDir, log: say })
   say('\nDELETED, every row exported first:')

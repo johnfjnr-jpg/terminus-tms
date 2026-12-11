@@ -14439,6 +14439,22 @@ the script's own, written before the first delete and removed only after the
 census passes, so a run that stopped part way refuses the next run instead of
 comparing against a half-deleted set (Verification 44's in-flight marker).
 
+**Updated 2026-12-11, John's later ruling the same day (the paragraph above is
+left as written).** No backup: the data is test data or quick to re-enter, and a
+backup is John's discretion (CLAUDE.md rule 14). John's marker stays as his
+deliberate sign-off that he means to purge and is renamed `PURGE_SIGNED_OFF`.
+John runs the real purge himself; Claude Code verifies afterwards. **After a
+stop** John deletes `PURGE_IN_FLIGHT` by hand, re-runs the dry run and runs the
+purge again; a stop leaves test data part cleaned, which is harmless, because
+the foreign keys enforce the delete order. **So a manifest is used once:** the
+real run renames `manifest.json` to `manifest.consumed-<time>.json` after its
+re-enumeration passes and before its first delete, and refuses without a
+`manifest.json`, so only a fresh dry run's manifest can drive the next run.
+*Rests on:* the re-enumeration stop already refusing a stale manifest whose set
+has changed; the rename also covers a stop that deleted nothing. Dropped by the
+same ruling: a resume mode, an approval/request/version fixture, a timing
+measurement and an `account_id` index.
+
 # TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
 
 **Ruled by John 2026-11-26, TIDY_1 D3. A rule change, recorded at the moment it was decided; the build applies it.**
