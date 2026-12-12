@@ -210,3 +210,14 @@ STEADY_1: rulings on the purge exit 1 report (2026-12-11). Append verbatim and r
 5. Report: the fix commits, the red/green evidence, the pinned dry-run counts, and the exact commands John runs next, in order (delete PURGE_IN_FLIGHT, make sure PURGE_SIGNED_OFF is in the folder for the date he runs, the purge command, the analyze line). STOP. Nothing deletes from this session.
 
 Do not run git push. Pushes are John's alone.
+
+### Rulings of 2026-12-12 on the second real run's exit 1 (fetch failed), appended verbatim (John)
+
+STEADY_1: the second real purge ended exit 1 overnight (2026-12-11/12). Error: "track_approvers after: status 0 TypeError: fetch failed" at count() purge-lib.mjs:53 via purgeFromManifest purge-lib.mjs:342. A network failure on a read, not a database refusal. Log: ~/terminus-tms-backups/2026-12-11/purge/real-run-2.log. PURGE_IN_FLIGHT is in place. Nothing deletes from this session.
+
+1. PROGRESS (read only): from the log and a census against the manifest, how many record chunks completed, which chunk it failed on, whether that chunk's delete went through before the failed count, and whether any chunk is partly deleted. Did fix A hold past record chunk 26 (documents deleted cleanly)? Report the elapsed time and the rate in records per minute, and estimate the time for what is left.
+2. FIX (this round's code, so fix now): bounded retry with backoff on transport failures (status 0, fetch failed, ECONNRESET, timeouts at the network layer) for every READ the engine makes, e.g. 5 attempts over about 2 minutes, logging each retry. For DELETES by id: retry only if a re-read proves the chunk's rows are still present; if they are already gone, treat it as done and verify the cascades. Never retry on a database refusal (4xx with a Postgres error). Red first: an injected fetch failure on a count stops the run today; with the fix it retries and completes. Calibrate that a 409 is still NOT retried. Also add a timestamp to every progress line.
+3. RESTART: once the fix is green, run a fresh dry run pinned to PURGE_CUTOFF=2026-12-04T08:51:21.876Z with PURGE_DATE=2026-12-11, so it lands in the same folder. Its counts must equal the census of what is left, with keep 2,714. STOP on any difference.
+4. Report the progress, the fix evidence, the new dry-run counts, and the exact commands John runs next (remove PURGE_IN_FLIGHT, check PURGE_SIGNED_OFF in the 2026-12-11 folder, the purge command with PURGE_DATE=2026-12-11 and caffeinate -i, the analyze line). STOP.
+
+Do not run git push. Pushes are John's alone.
