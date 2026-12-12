@@ -48,7 +48,8 @@ import { readFileSync, writeFileSync, existsSync, unlinkSync, mkdirSync, renameS
 import { join } from 'node:path'
 import { PurgeStop, chunksOf, probeAccounts, enumerate, recheckChunks, purgeFromManifest, censusAfter, backupDir, SIGN_OFF_MARKER, MANIFEST, IN_FLIGHT } from './purge-lib.mjs'
 
-const say = (s = '') => console.log(s)
+// Every progress line carries its time (John 2026-12-12).
+const say = (s = '') => console.log(s ? `${new Date().toISOString()}  ${s}` : '')
 const refuse = (why) => { console.error(`REFUSED: ${why}`); process.exit(3) }
 const stop = (why) => { console.error(`\nSTOP: ${why}`); process.exit(2) }
 

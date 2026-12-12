@@ -48,11 +48,56 @@ export const CASCADES = ['record_freshness', 'opportunity_details', 'document_de
 export class PurgeStop extends Error {}
 export const stopWith = (why) => { throw new PurgeStop(why) }
 export const must = ({ data, error, status }, what) => { if (error) throw new Error(`${what}: status ${status} ${error.message}`); return data }
+
+// ── Transport failures (John 2026-12-12, after the second real run's exit 1:
+// "track_approvers after: status 0 TypeError: fetch failed"). A request that
+// got NO HTTP response at all (status 0: fetch failed, ECONNRESET, a DNS or
+// connect failure, a timeout at the network layer) is retried with backoff:
+// 5 attempts over about 2 minutes, each retry logged with its time. A request
+// the server ANSWERED is never retried here, whatever the status: a 409, a 4xx
+// or a 5xx carrying a Postgres error is a refusal and stops the run as before.
+// postgrest-js already retries a GET or HEAD three times over about 7 seconds
+// on a fetch failure; the overnight failure outlasted that, and a DELETE it
+// never retries. A delete is retried only through deleteRecovering below.
+export const RETRY = { delays: [5000, 15000, 30000, 60000], log: (s) => console.error(s) }
+export const isTransport = (r) => !!r.error && (r.status === 0 || r.error.status === 0)
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const stamp = () => new Date().toISOString()
+// `q` is a query builder (awaiting it again sends it again) or a function
+// returning a fresh promise.
+export async function settle(q, what) {
+  for (let attempt = 1; ; attempt++) {
+    const r = await (typeof q === 'function' ? q() : q)
+    if (!isTransport(r) || attempt > RETRY.delays.length) return r
+    const wait = RETRY.delays[attempt - 1]
+    RETRY.log(`${stamp()} RETRY ${what}: attempt ${attempt} of ${RETRY.delays.length + 1} got no response (status 0, ${r.error.message}); retrying in ${wait / 1000}s`)
+    await sleep(wait)
+  }
+}
 export const count = async (q, what) => {
-  const { count: n, error, status } = await q
+  const { count: n, error, status } = await settle(q, what)
   if (error) throw new Error(`${what}: status ${status} ${error.message}`)
   if (typeof n !== 'number') throw new Error(`${what}: no count`)
   return n
+}
+// A DELETE whose response never arrived may or may not have been applied.
+// It is retried ONLY when a re-read proves every row it targets is still
+// there; when the re-read finds them all gone, the delete went through and is
+// treated as done (the caller then verifies the cascades as for any chunk).
+// Anything in between is not a state one statement can leave, and stops.
+export async function deleteRecovering(mk, present, expected, what) {
+  for (let attempt = 1; ; attempt++) {
+    const r = await mk()
+    if (!isTransport(r)) return must(r, what).length
+    if (attempt > RETRY.delays.length) must(r, what)
+    const wait = RETRY.delays[attempt - 1]
+    RETRY.log(`${stamp()} RETRY ${what}: attempt ${attempt} got no response (status 0, ${r.error.message}); re-reading in ${wait / 1000}s to see whether it was applied`)
+    await sleep(wait)
+    const left = await present()
+    if (left === 0) { RETRY.log(`${stamp()} RETRY ${what}: the re-read finds all ${expected} rows gone, so the delete was applied; treated as done`); return expected }
+    if (left !== expected) throw new Error(`${what}: no response, and a re-read finds ${left} of ${expected} rows still present; one statement cannot leave that, so nothing is retried`)
+    RETRY.log(`${stamp()} RETRY ${what}: the re-read finds all ${expected} rows still present, so the delete was not applied; sending it again`)
+  }
 }
 export const chunksOf = (xs, n = CHUNK) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
 // Keyset paging by id: OFFSET over 140k rows grows with every page.
@@ -62,7 +107,7 @@ export async function walk(db, table, cols, filter = (q) => q) {
   for (;;) {
     let q = filter(db.from(table).select(cols)).order('id', { ascending: true }).limit(1000)
     if (last) q = q.gt('id', last)
-    const page = must(await q, `walk ${table}`)
+    const page = must(await settle(q, `walk ${table}`), `walk ${table}`)
     rows.push(...page)
     if (page.length < 1000) break
     last = page.at(-1).id
@@ -94,7 +139,7 @@ export const IN_FLIGHT = 'PURGE_IN_FLIGHT'
 
 // ── The two probe accounts ──────────────────────────────────────────────
 export async function probeAccounts(db, sessionUserId) {
-  const { data: ul, error: uErr } = await db.auth.admin.listUsers({ perPage: 1000 })
+  const { data: ul, error: uErr } = await settle(() => db.auth.admin.listUsers({ perPage: 1000 }), 'listUsers')
   if (uErr) throw new Error(`listUsers: ${uErr.message}`)
   const domain = String(ul.users.find((u) => u.id === sessionUserId)?.email ?? '').split('@')[1]
   const tagOf = (u) => { const [local, d] = String(u?.email ?? '').split('@'); return d === domain && local.includes('+') ? local.split('+')[1] : null }
@@ -120,8 +165,8 @@ export async function enumerate(db, { P, cutoff, say = () => {} }) {
   const reqs = await walk(db, 'transition_requests', 'id, record_id, frozen_version_id, status')
   const vers = await walk(db, 'deal_sheet_versions', 'id, record_id')
   const stances = await walk(db, 'record_contact_stances', 'id, record_contact_id')
-  const odConv = must(await db.from('opportunity_details').select('record_id, converted_from_test_bed_id')
-    .not('converted_from_test_bed_id', 'is', null).range(0, 9999), 'opportunity_details conversions')
+  const odConv = must(await settle(db.from('opportunity_details').select('record_id, converted_from_test_bed_id')
+    .not('converted_from_test_bed_id', 'is', null).range(0, 9999), 'opportunity_details conversions'), 'opportunity_details conversions')
   if (odConv.length >= 10000) stopWith('opportunity_details conversions reached the 10,000 read; page it')
   const reqById = new Map(reqs.map((q) => [q.id, q]))
   const verById = new Map(vers.map((v) => [v.id, v]))
@@ -192,7 +237,7 @@ async function rowsBy(db, table, key, ids, cols) {
     if (CASCADES.includes(table)) {
       // The cascade tables are keyed by record_id and may have no `id`; one
       // bounded read per chunk, refused if it could truncate.
-      const d = must(await db.from(table).select(cols).in(key, c).range(0, 9999), `${table} by ${key}`)
+      const d = must(await settle(db.from(table).select(cols).in(key, c).range(0, 9999), `${table} by ${key}`), `${table} by ${key}`)
       if (d.length >= 10000) stopWith(`${table}: a chunk read reached 10,000 rows`)
       out.push(...d)
     } else {
@@ -265,8 +310,8 @@ const idOf = (table, r) => (CASCADES.includes(table) ? r.record_id : r.id)
 async function deleteIds(db, table, ids, extra = (q) => q) {
   let n = 0
   for (const c of chunksOf(ids)) {
-    const gone = must(await extra(db.from(table).delete().in('id', c)).select('id'), `delete ${table}`)
-    n += gone.length
+    n += await deleteRecovering(() => extra(db.from(table).delete().in('id', c)).select('id'),
+      () => count(db.from(table).select('id', { count: 'exact', head: true }).in('id', c), `re-read ${table}`), c.length, `delete ${table}`)
   }
   if (n !== ids.length) throw new Error(`delete ${table}: deleted ${n} of ${ids.length}`)
   return n
@@ -308,6 +353,7 @@ export async function purgeFromManifest(db, manifest, { exportDir, log = () => {
   const cascadeOf = {}
   for (const c of manifest.chunks) for (const [t, recIds] of Object.entries(c.cascades)) for (const r of recIds) ((cascadeOf[t] ??= new Map()).set(r, (cascadeOf[t].get(r) ?? 0) + 1))
   let n = 0
+  const totalChunks = manifest.layers.reduce((k, l) => k + Math.ceil(l.length / recordChunk), 0)
   for (const [li, layer] of manifest.layers.entries()) {
     for (const sub of chunksOf(layer, recordChunk)) {
       n++
@@ -334,8 +380,9 @@ export async function purgeFromManifest(db, manifest, { exportDir, log = () => {
       // count checked against the manifest's.
       const wantDocs = sub.reduce((k, r) => k + (cascadeOf.document_details?.get(r) ?? 0), 0)
       if (wantDocs) {
-        const gone = must(await db.from('document_details').delete().in('record_id', sub).select('record_id'), 'delete document_details')
-        if (gone.length !== wantDocs) throw new Error(`record chunk ${n}: deleted ${gone.length} document_details rows, the manifest names ${wantDocs}`)
+        const gone = await deleteRecovering(() => db.from('document_details').delete().in('record_id', sub).select('record_id'),
+          () => count(db.from('document_details').select('record_id', { count: 'exact', head: true }).in('record_id', sub), 're-read document_details'), wantDocs, 'delete document_details')
+        if (gone !== wantDocs) throw new Error(`record chunk ${n}: deleted ${gone} document_details rows, the manifest names ${wantDocs}`)
       }
       add('records', await deleteIds(db, 'records', sub, (q) => q.in('owner_id', [...P]).lt('deleted_at', cutoff)))
       for (const t of CASCADES) {
@@ -343,6 +390,7 @@ export async function purgeFromManifest(db, manifest, { exportDir, log = () => {
         if (left) throw new Error(`record chunk ${n}: ${left} ${t} rows survived the cascade`)
         add(`${t} (cascade)`, cas[t].length)
       }
+      log(`phase 2 record chunk ${n}/${totalChunks} (layer ${li + 1}): ${sub.length} records exported and deleted, cascades verified empty`)
     }
     log(`phase 2 layer ${li + 1}/${manifest.layers.length}: ${layer.length} records exported and deleted`)
   }

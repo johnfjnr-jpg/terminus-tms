@@ -43,6 +43,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { freshOpportunity, freshDocument, tearDown, residueOf, purgeRun, admin } from '../fixtures.mjs'
 import { buildManifest, purgeFromManifest, censusAfter, manifestTotals, PurgeStop, walk, PTRS, SIGN_OFF_MARKER } from './purge-lib.mjs'
+// R5's RETRY is imported dynamically below, so the same probe can be run
+// against an engine that predates it (the red run of 2026-12-12).
 
 const TAG = process.argv[2] ?? 'purgeengine'
 const results = []
@@ -118,6 +120,102 @@ try {
         const r = await purgeRun(db, owner, [TAG], still, { mode: 'floor', floor: new Date(Date.now() - 3600000).toISOString() })
         console.log(`cleanup: purgeRun removed ${r.purged} records after an early stop`)
       } catch (e) { console.log(`cleanup: purgeRun FAILED, ${still.length} soft-deleted fixture records left: ${e.message}`) }
+    }
+  }
+}
+
+// R5 (John 2026-12-12, after the second real run's exit 1 on "track_approvers
+// after: status 0 TypeError: fetch failed"): transport failures. A second
+// fixture (an Opportunity and a Test Bed document), purged through a client
+// whose fetch is rigged, request by request:
+//   R5d a 409 is a refusal and is NOT retried: on a read, and on a records
+//       delete (one request each, the run stops);
+//   R5a a cascade count that gets no response, more times than postgrest-js's
+//       own three retries, is retried and the chunk completes;
+//   R5b a records delete that WAS applied but whose response was lost is
+//       re-read, found gone, and treated as done;
+//   R5c a records delete that was never sent is re-read, found present, and
+//       sent again;
+//   R5e a document_details delete whose response was lost is treated as done;
+// and the purge then completes with no row of the set left anywhere.
+const { createClient } = await import('@supabase/supabase-js')
+const { RETRY } = await import('./purge-lib.mjs')
+const retryLines = []
+if (RETRY) { RETRY.delays = [50, 50, 50, 50]; RETRY.log = (s) => { retryLines.push(s); console.log(`      ${s}`) } }
+const rules = []
+const rule = (name, method, path, mode, { nth = 1, times = 1 } = {}) => { const r = { name, method, path, mode, nth, times, seen: 0, fired: 0 }; rules.push(r); return r }
+const injFetch = async (url, init = {}) => {
+  const u = new URL(String(url)), method = init.method ?? 'GET'
+  for (const r of rules) {
+    if (r.method !== method || u.pathname !== `/rest/v1/${r.path}`) continue
+    r.seen++
+    if (r.seen < r.nth || r.fired >= r.times) continue
+    r.fired++
+    if (r.mode === 'no-send') throw new TypeError('fetch failed', { cause: Object.assign(new Error('injected: no response'), { code: 'ECONNRESET' }) })
+    if (r.mode === 'lose-response') { const res = await fetch(url, init); await res.text(); throw new TypeError('fetch failed', { cause: Object.assign(new Error('injected: response lost'), { code: 'ECONNRESET' }) }) }
+    if (r.mode === '409') return new Response(JSON.stringify({ code: '23503', message: 'injected refusal', details: null, hint: null }), { status: 409, headers: { 'content-type': 'application/json' } })
+  }
+  return fetch(url, init)
+}
+const idb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, global: { fetch: injFetch } })
+const T5 = `retry${TAG}`
+await freshOpportunity(T5)
+const doc5 = await freshDocument(T5)
+const ids5 = (await tearDown(T5)).removed.map((r) => r.id)
+const cutoff5 = new Date(Date.now() + 1000).toISOString()
+const manifest5 = async () => {
+  const recs = await walk(db, 'records', `id, ${PTRS.join(', ')}`, (q) => q.in('id', ids5))
+  return buildManifest(db, { P, cutoff: cutoff5, del: new Set(recs.map((r) => r.id)), keep: new Map(), byId: new Map(recs.map((r) => [r.id, r])), concurrency: 1 })
+}
+let purged5 = false
+try {
+  const before5 = await residueOf(ids5)
+  check('R5 precondition: the set holds an Opportunity, a document and its document_details row, and audit rows', ids5.length >= 4 && ids5.includes(doc5.documentId) && before5['document_details.record_id'] === 1 && before5['audit_log.record_id'] > 0, `${ids5.length} records; ${JSON.stringify(before5)}`)
+  let m5 = await manifest5()
+  // R5d on a read
+  rules.length = 0
+  const r409read = rule('409 on the first records read', 'GET', 'records', '409', { times: 3 })
+  let err = null
+  try { await purgeFromManifest(idb, m5, { exportDir: join(OUT, 'r5-409-read') }) } catch (e) { err = e.message }
+  check('R5d: a 409 on a read is NOT retried (one request, the run stops)', r409read.fired === 1 && /status 409 injected refusal/.test(err ?? '') && !retryLines.some((l) => /injected refusal/.test(l)), `requests answered 409: ${r409read.fired}; ${err ?? 'no stop'}`)
+  check('R5d: and nothing was deleted', JSON.stringify(await residueOf(ids5)) === JSON.stringify(before5))
+  // R5d on a delete: phase 1's audit_log delete, which goes through the same
+  // deleteRecovering as every delete (the contact links before it are gone,
+  // the records and the document are untouched, and the manifest is rebuilt)
+  rules.length = 0
+  const r409del = rule('409 on the first audit_log delete', 'DELETE', 'audit_log', '409', { times: 3 })
+  err = null
+  try { await purgeFromManifest(idb, m5, { exportDir: join(OUT, 'r5-409-delete'), recordChunk: 1 }) } catch (e) { err = e.message }
+  const auditLeft = (await residueOf(ids5))['audit_log.record_id'] ?? 0
+  check('R5d: a 409 on a delete is NOT retried (one request, the run stops)', r409del.fired === 1 && /delete audit_log: status 409 injected refusal/.test(err ?? '') && auditLeft === before5['audit_log.record_id'], `requests answered 409: ${r409del.fired}; audit rows still there ${auditLeft} of ${before5['audit_log.record_id']}; ${err ?? 'no stop'}`)
+  // R5a, b, c, e in one run, each on its own request
+  m5 = await manifest5()
+  rules.length = 0
+  retryLines.length = 0
+  const ra = rule('cascade count, no response x6', 'HEAD', 'track_approvers', 'no-send', { nth: 1, times: 6 })
+  const rb = rule('records delete, response lost', 'DELETE', 'records', 'lose-response', { nth: 2 })
+  const rc = rule('records delete, never sent', 'DELETE', 'records', 'no-send', { nth: 3 })
+  const re = rule('document_details delete, response lost', 'DELETE', 'document_details', 'lose-response', { nth: 1 })
+  const want5 = manifestTotals(m5)
+  let deleted5 = {}
+  err = null
+  try { deleted5 = await purgeFromManifest(idb, m5, { exportDir: join(OUT, 'r5-transport'), recordChunk: 1 }); purged5 = true } catch (e) { err = e.message }
+  check('R5: the purge through the transport failures COMPLETES', err === null, err ?? 'completed')
+  check('R5a: a cascade count with no response, past postgrest-js\'s own retries, is retried and logged', ra.fired === 6 && retryLines.some((l) => /RETRY track_approvers after: attempt 1 of 5 got no response/.test(l)), `no-response answers ${ra.fired}`)
+  check('R5b: a records delete whose response was lost is re-read, found gone, treated as done', rb.fired === 1 && retryLines.some((l) => /delete records: the re-read finds all 1 rows gone/.test(l)), `fired ${rb.fired}`)
+  check('R5c: a records delete never sent is re-read, found present, and sent again', rc.fired === 1 && retryLines.some((l) => /delete records: the re-read finds all 1 rows still present/.test(l)), `fired ${rc.fired}`)
+  check('R5e: a document_details delete whose response was lost is treated as done', re.fired === 1 && retryLines.some((l) => /delete document_details: the re-read finds all 1 rows gone/.test(l)), `fired ${re.fired}`)
+  check('R5: every count the manifest named was deleted, and no row of the set is left', want5.records === ids5.length && deleted5.records === want5.records && Object.keys(await residueOf(ids5)).length === 0,
+    `manifest ${JSON.stringify(want5)}; deleted ${JSON.stringify(deleted5)}`)
+} finally {
+  rules.length = 0
+  if (!purged5) {
+    const still = (await walk(db, 'records', 'id', (q) => q.in('id', ids5))).map((r) => r.id)
+    if (still.length) {
+      try {
+        const r = await purgeRun(db, owner, [T5], still, { mode: 'floor', floor: new Date(Date.now() - 3600000).toISOString() })
+        console.log(`cleanup: purgeRun removed ${r.purged} R5 records after a stop`)
+      } catch (e) { console.log(`cleanup: purgeRun FAILED, ${still.length} soft-deleted R5 fixture records left: ${e.message}`) }
     }
   }
 }

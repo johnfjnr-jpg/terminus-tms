@@ -14470,6 +14470,27 @@ child that carries the trigger (read from the migrations, not from
 exists) is queued as migration C; its behaviour inside a cascade is a reading
 of Postgres, not measured.
 
+**Updated 2026-12-12, after the second real run's exit 1 (John's ruling; the
+paragraphs above are left as written).** The second run deleted 62,125
+records in 2,485 record chunks, every document among them cleanly, and stopped
+on `track_approvers after: status 0 TypeError: fetch failed`: a cascade count
+that got no HTTP response at all, AFTER its chunk's delete had gone through.
+postgrest-js had already retried that HEAD three times over about 7 seconds;
+the outage outlasted it. **The engine now retries a request that got NO
+response (status 0) with backoff, 5 attempts over about 2 minutes, each retry
+logged with its time. A request the server answered is never retried, a 409
+included: that is a refusal.** A delete with no response is retried only when a
+re-read proves every row it targets is still there; when the re-read finds them
+all gone the delete was applied and is treated as done, and the chunk's
+cascades are then verified as for any chunk; anything in between stops. Every
+progress line of the real run now carries its time, and phase 2 logs every
+record chunk. *Rests on:* status 0 meaning no response was received
+(postgrest-js and auth-js both report a fetch failure that way, read from the
+installed source), and one DELETE statement being all or nothing, which is
+what lets a re-read decide whether it was applied. A 502, 503 or 504 from the
+gateway carries a status, so it is not retried by this layer (postgrest-js
+retries a 503 or 520 on a read by itself).
+
 # TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
 
 **Ruled by John 2026-11-26, TIDY_1 D3. A rule change, recorded at the moment it was decided; the build applies it.**

@@ -52,12 +52,20 @@ function scriptFiles(dir = 'scripts') {
 //
 // Adding a file here is a decision. Forgetting one is a failure, which is the
 // direction that matters.
+//
+// Added 2026-12-12 (STEADY_1, John's ruling on the second real purge's exit 1):
+//   probe-purge-engine.mjs  R5's RIGGED transport under supabase-js. It makes
+//                       chosen requests fail at the network layer or answer 409,
+//                       and passes every other Response back untouched for
+//                       supabase-js to check, as verify-harness.mjs does. A
+//                       fault injector has to sit below the client it tests.
 const MAY_CALL_FETCH = {
   'api-client.mjs': 'the HTTP API client, and the one that throws',
   'verify-harness.mjs': 'the transport under supabase-js, which retries clock skew and must not throw',
+  'probe-purge-engine.mjs': 'R5 fault-injecting transport under supabase-js; hands every Response back for supabase-js to check',
 }
 
-test('no script calls fetch directly except the two that are allowed to', () => {
+test('no script calls fetch directly except the three that are allowed to', () => {
   const offenders = []
   for (const file of scriptFiles()) {
     if (Object.keys(MAY_CALL_FETCH).some((f) => file.endsWith(f))) continue

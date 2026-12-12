@@ -16,6 +16,15 @@
 //   K6 the explicit document_details delete off (2026-12-11, fix A) -> R3 "the
 //      purge of a set holding a document COMPLETES" (the records delete then
 //      fails with the real run's 409 on record_freshness_record_id_fkey)
+//   K7..K10 (2026-12-12, the retry layer after the second real run's exit 1):
+//   K7 nothing counts as a transport failure -> R5a "a cascade count with no
+//      response ... is retried"
+//   K8 every error counts as one, a 409 included -> R5d "a 409 on a read is NOT
+//      retried"
+//   K9 a delete with no response is treated as done without the re-read ->
+//      R5c "a records delete never sent is ... sent again"
+//   K10 a delete with no response is sent again without the re-read -> R5b "a
+//      records delete whose response was lost is ... treated as done"
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -67,6 +76,22 @@ const INJ = [
     "      if (wantDocs) {",
     "      if (false) {",
     'FAIL  R3: the purge of a set holding a document COMPLETES'],
+  ['K7', 'nothing is a transport failure', LIB,
+    'export const isTransport = (r) => !!r.error && (r.status === 0 || r.error.status === 0)',
+    'export const isTransport = (r) => false',
+    'FAIL  R5a: a cascade count with no response'],
+  ['K8', 'every error is a transport failure, a 409 included', LIB,
+    'export const isTransport = (r) => !!r.error && (r.status === 0 || r.error.status === 0)',
+    'export const isTransport = (r) => !!r.error',
+    'FAIL  R5d: a 409 on a read is NOT retried'],
+  ['K9', 'a delete with no response is done without the re-read', LIB,
+    '    if (left === 0) { RETRY.log(',
+    '    if (true) { RETRY.log(',
+    'FAIL  R5c: a records delete never sent'],
+  ['K10', 'a delete with no response is resent without the re-read', LIB,
+    '    const left = await present()',
+    '    const left = expected',
+    'FAIL  R5b: a records delete whose response was lost'],
 ]
 const out = []
 const stopNow = (why) => { restore(); rmSync(MARK); console.log(`STOP: ${why}`); process.exit(4) }
