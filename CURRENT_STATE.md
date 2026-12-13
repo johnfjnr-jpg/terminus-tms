@@ -12,9 +12,9 @@ Contains no environment variable, key or token, and no client data. Records
 appear as counts by status only, never by name or reference code, because
 this file is uploaded into chat sessions.
 
-- Generated at: `2026-11-30T01:29:31.974Z`
-- Git commit: `10e20c27ebe00c6cfe7cac69dd40a3539aa53fa7`
-- Working tree at generation: `clean`
+- Generated at: `2026-12-13T05:37:56.392Z`
+- Git commit: `5fac26cf77b2dfd7c08dbd8cfeccfdb53ea75d2d`
+- Working tree at generation: `dirty (uncommitted changes present)`
 
 Staleness has two parts, and both must hold for this file to be current:
 the recorded commit is an ancestor of `HEAD`, AND no tracked configuration
@@ -55,16 +55,16 @@ CLAUDE.md build discipline 13. These console settings are MITIGATIONS, not the c
 
 ## React workspace
 
-- Committed bundle: `frontend-react/dist/terminus-react.js`, 668,335 bytes
-- sha256: `6c2884b03ec03770d9b0daa53c1d82ec98cbf6fa8e7b6996b4ce9da085636cf8`
+- Committed bundle: `frontend-react/dist/terminus-react.js`, 668,990 bytes
+- sha256: `a069d5ad579a3780b1edb39f7525d0bf9b78a8a25564dba0c7859bcb7103c6e6`
 - React suite: 1574/1574 pass, 0 fail
 
 ## Tags
 
 | tag | published commit | date | commits from `HEAD` | local agrees |
 |---|---|---|---|---|
-| `controls-complete` | `56b516e` | 2026-08-29 | 1354 | yes |
-| `reshape-complete` | `3499884` | 2026-08-29 | 1325 | yes |
+| `controls-complete` | `56b516e` | 2026-08-29 | 1385 | yes |
+| `reshape-complete` | `3499884` | 2026-08-29 | 1356 | yes |
 
 ## `stage_definitions`
 
@@ -518,36 +518,33 @@ _None._
 
 ## Record counts by type and status
 
-131 live, 138803 soft deleted, 138934 rows in total.
+132 live, 40605 soft deleted, 40737 rows in total.
 
 | record_type | status | live | soft deleted |
 |---|---|---|---|
-| account | Active | 0 | 6 |
-| account | active | 7 | 1866 |
-| contact | Active | 0 | 4029 |
-| contact | Nurture | 0 | 17 |
-| contact | Qualified | 12 | 15509 |
-| contact | Unqualified | 5 | 770 |
-| document | approved | 65 | 6531 |
-| document | draft | 0 | 5 |
-| document | received | 1 | 78 |
-| opportunity | Closed Lost | 0 | 20 |
-| opportunity | Closed Won | 2 | 413 |
-| opportunity | Evaluation | 0 | 366 |
-| opportunity | Negotiating | 1 | 16 |
-| opportunity | Proposal | 2 | 2232 |
-| opportunity | Qualification | 4 | 13739 |
-| opportunity | Solution Alignment | 7 | 1713 |
-| test_bed | Closed | 5 | 9 |
-| test_bed | Installation and Commissioning | 1 | 35 |
+| account | active | 7 | 217 |
+| contact | Active | 0 | 1017 |
+| contact | Qualified | 12 | 2630 |
+| contact | Unqualified | 5 | 83 |
+| document | approved | 65 | 2488 |
+| document | draft | 0 | 2 |
+| document | received | 1 | 74 |
+| opportunity | Closed Lost | 0 | 7 |
+| opportunity | Closed Won | 2 | 25 |
+| opportunity | Evaluation | 0 | 6 |
+| opportunity | Negotiating | 1 | 15 |
+| opportunity | Proposal | 2 | 249 |
+| opportunity | Qualification | 5 | 2993 |
+| opportunity | Solution Alignment | 7 | 12 |
+| test_bed | Closed | 5 | 4 |
+| test_bed | Installation and Commissioning | 1 | 32 |
 | test_bed | Monitoring and Analysis | 0 | 2 |
-| test_bed | Pre-Site Assessment | 0 | 8 |
-| test_bed | Qualification | 4 | 1720 |
+| test_bed | Pre-Site Assessment | 0 | 4 |
+| test_bed | Qualification | 4 | 202 |
 | test_bed | Review and Completion | 1 | 0 |
-| test_bed | Site Assessment | 1 | 17 |
-| unit | Active | 0 | 1 |
-| unit | Installed | 4 | 19 |
-| unit | Planned | 9 | 25867 |
+| test_bed | Site Assessment | 1 | 12 |
+| unit | Installed | 4 | 3 |
+| unit | Planned | 9 | 7816 |
 | unit | Removed | 0 | 1 |
 
 ### Test fixture record types
@@ -558,23 +555,20 @@ row by row, and are included in the totals above.
 
 | distinct `harness_*` record types | live rows | soft deleted rows |
 |---|---|---|
-| 7869 | 0 | 63814 |
+| 2857 | 0 | 22711 |
 
 No harness record type holds a live row; every fixture row is soft deleted.
 
 ## `approvals`
 
-5929 rows, of which 3 carry a null `stage`.
+424 rows, of which 0 carry a null `stage`.
 
 | decision | track | rows | null stage |
 |---|---|---|---|
-| approved | Commercial | 2915 | 0 |
-| approved | Legal | 1664 | 1 |
-| approved | Senior | 3 | 2 |
-| approved | Technical | 1341 | 0 |
+| approved | Commercial | 161 | 0 |
+| approved | Legal | 121 | 0 |
+| approved | Technical | 141 | 0 |
 | rejected | Commercial | 1 | 0 |
-| rejected | Finance | 4 | 0 |
-| rejected | Legal | 1 | 0 |
 
 ## Writable-key allowlists
 
