@@ -2260,6 +2260,10 @@ function armDoorObserver(viewIdOrRoot, notMine) {
 // alternative was a second sweep for cards, which would be two readers of one
 // rule - and the rule is long, subtle, and has already been wrong twice in
 // ways that took a live walk to find. One definition, reused.
+// STEADY_1 item 2: the marker a React-owned control carries, and the sweep's
+// own record of a `disabled` it wrote. One name each, read nowhere else.
+const REACT_DOOR_ATTR = 'data-react-door'
+const DOOR_DISABLED_ATTR = 'data-door-disabled'
 function applyReadOnlyControls(viewIdOrRoot, notMine) {
   const view = typeof viewIdOrRoot === 'string'
     ? document.getElementById(viewIdOrRoot)
@@ -2280,6 +2284,8 @@ function applyReadOnlyControls(viewIdOrRoot, notMine) {
   // else's first, only 35 of 96, because the panels are not all rebuilt. So the
   // sweep owns them and must restore both ways, exactly as W1 ruled.
   for (const c of view.querySelectorAll('input, textarea, select')) {
+    // STEADY_1 item 2: a control React owns the door for is React's alone.
+    if (c.hasAttribute(REACT_DOOR_ATTR)) continue
     c.disabled = notMine
   }
   // R3: every action control, found by what it IS rather than by name. A button
@@ -2300,7 +2306,32 @@ function applyReadOnlyControls(viewIdOrRoot, notMine) {
     //
     // The inert CLASS still toggles both ways, because that is purely this
     // sweep's own marker and nothing else writes it.
-    if (notMine) el.disabled = true
+    // ── STEADY_1 item 2 (John's rulings of 2026-11-30): ONE WRITER PER CONTROL ──
+    //
+    // The line above this block used to be `if (notMine) el.disabled = true`:
+    // one way only. A pass with "not mine" during a load followed by one with
+    // "mine" therefore left a button disabled that its own render had enabled,
+    // with nothing in flight (the K10 start finding), and React's render had
+    // no reason to write it again.
+    //
+    // GROUP 1: React renders a `disabled` prop for the control and applies
+    // canEditFields() itself, the function this door asks. It carries
+    // data-react-door and the sweep does not touch it at all.
+    if (el.hasAttribute(REACT_DOOR_ATTR)) continue
+    // GROUP 2: everything else is written both ways, AS ITS OWN WRITE. The
+    // sweep re-enables only a control it disabled itself, recorded as
+    // data-door-disabled, exactly as the tabindex restore below records what it
+    // changed so it cannot invent one. Unconditional `disabled = notMine` would
+    // undo every render that disables a button for a business reason: the
+    // Next Stage gate is written by refreshOppNextStageButton and this sweep
+    // runs after it in the load, which is the U11 defect the comment above
+    // records.
+    if (notMine) {
+      if (!el.disabled) { el.disabled = true; el.setAttribute(DOOR_DISABLED_ATTR, '') }
+    } else if (el.hasAttribute(DOOR_DISABLED_ATTR)) {
+      el.disabled = false
+      el.removeAttribute(DOOR_DISABLED_ATTR)
+    }
     el.classList.toggle('is-inert-action', notMine)
     if (el.tagName === 'A') el.setAttribute('tabindex', notMine ? '-1' : '0')
   }

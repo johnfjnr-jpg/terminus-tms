@@ -1405,7 +1405,7 @@ try {
   threw = e
   console.log(`\nTHE RUN THREW, so every count below is over the states it reached:`)
   console.log(String(e && e.stack ? e.stack : e))
-} finally { await b.close(); await tearDown(TAG) }
+} finally { await b.close(); await tearDown(TAG, { purge: true }) }
 /* ── R-A1P: A1 ASSERTS ITS POPULATION ───────────────────────────────────
    John's ruling 2026-09-27. A guard that reports what it FINDS cannot report
    what it has stopped finding, and twice in one round a container left this

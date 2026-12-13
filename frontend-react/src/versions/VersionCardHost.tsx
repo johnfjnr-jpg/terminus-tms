@@ -198,6 +198,8 @@ export function VersionCardHost({ opportunityId, seam, api, registerReload, won 
       // H1: through the shell's declared navigate service rather than a window
       // global, which is how this tree reaches the rest of the application.
       onOpenApproval={() => { shell.navigate('opportunity-approval', opportunityId) }}
+      // STEADY_1 item 2: the door, read from the same function the sweep asks.
+      canEdit={shell.canEditFields()}
       onRestore={onRestore}
       canRestore={!won}
       onAsk={(id, label, reporter) => window.requestPricingApproval?.(id, label, reporter)} />

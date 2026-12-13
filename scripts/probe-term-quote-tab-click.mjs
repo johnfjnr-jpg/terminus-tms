@@ -120,7 +120,35 @@ try {
     // canEdit: the shell's door (window.canEditFields) at this moment, one of the
     // switch's three disabling inputs, so a control held disabled carries the
     // cause's own answer (Verification 14; the K10 start finding, 2026-11-30).
-    return { present: true, disabled: el.disabled, onTop, hit: name(hit), at: [Math.round(cx), Math.round(cy)], viewport: [innerWidth, innerHeight], oppLoads: window.__oppLoadsInFlight?.() ?? null, canEdit: window.canEditFields?.() ?? null }
+    // `terms`: the three inputs AS THE BUTTON WAS RENDERED WITH THEM, read from
+    // the component's own props through React's fiber (PricingMethodRow's
+    // { pricing, canEdit }), because the door asked NOW can differ from the
+    // value the last render used (John's ruling 2 on the close-3 red).
+    // THE CURRENT FIBER, not the node's own: `__reactFiber$` is set when the
+    // node is created and a later render may live in its ALTERNATE, so the first
+    // build read one render stale (measured: notCanEdit true on an enabled
+    // button). The current one is the fiber whose props ARE the node's current
+    // `__reactProps$`. `reactDisabled` is React's own `disabled` prop beside the
+    // DOM's, so a button disabled by something outside React is visible as such,
+    // and `consistent` checks the three terms against React's prop.
+    let terms = null
+    const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber$'))
+    const pk = Object.keys(el).find((k) => k.startsWith('__reactProps$'))
+    const props = pk ? el[pk] : null
+    let cur = fk ? el[fk] : null
+    if (cur && props && cur.memoizedProps !== props && cur.alternate?.memoizedProps === props) cur = cur.alternate
+    for (let f = cur; f; f = f.return) {
+      const p = f.memoizedProps
+      if (p && p.pricing && 'canEdit' in p) {
+        terms = { pricingDisabled: !!p.pricing.disabled, busy: !!p.pricing.busy, notCanEdit: !p.canEdit, currentFiber: !!props && cur.memoizedProps === props }
+        break
+      }
+    }
+    if (terms) {
+      terms.reactDisabled = props ? !!props.disabled : null
+      terms.consistent = terms.reactDisabled === (terms.pricingDisabled || terms.busy || terms.notCanEdit)
+    }
+    return { present: true, disabled: el.disabled, onTop, hit: name(hit), at: [Math.round(cx), Math.round(cy)], viewport: [innerWidth, innerHeight], oppLoads: window.__oppLoadsInFlight?.() ?? null, canEdit: window.canEditFields?.() ?? null, terms }
   }
   // K1: read the control at first sight, wait (bounded) for it to be live,
   // read it again at the click. K2: a control NOT live at first sight while
@@ -844,7 +872,7 @@ try {
 } finally {
   section('teardown')
   await browser?.close()
-  await tearDown([TAG, `${TAG}x`])
+  await tearDown([TAG, `${TAG}x`], { purge: true })
   printSections()
 }
 const failed = results.filter((x) => !x).length

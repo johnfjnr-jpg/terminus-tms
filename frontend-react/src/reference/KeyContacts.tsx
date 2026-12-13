@@ -98,8 +98,16 @@ export const KC_ROUTES = {
     `/api/opportunities/${oppId}/key-contacts/${linkId}`,
 } as const
 
-export function KeyContacts({ oppId, accountId, links, onChanged }: {
+export function KeyContacts({ oppId, accountId, links, onChanged, canEdit = true }: {
   oppId: string
+  /**
+   * STEADY_1 item 2: the ownership door, canEditFields() as the panel read it.
+   * Record, Add and the contact picker carry data-react-door, so the Opportunity
+   * view's door sweep leaves them alone and this render is the one writer of
+   * their `disabled`. Defaults open only so a test can mount the card alone;
+   * the panel always passes it.
+   */
+  canEdit?: boolean
   /**
    * R-W3: THE OPPORTUNITY'S LINKED ACCOUNT, or null when it has none.
    *
@@ -299,8 +307,8 @@ export function KeyContacts({ oppId, accountId, links, onChanged }: {
                     Add and leaving Record bare would put a dressed button
                     beside an undressed one in one card, which is worse than
                     the uniform default it replaced. */}
-                <button type="button" className="btn-sm" data-testid={`kc-record-${l.id}`}
-                  hidden={!armed[l.id]} disabled={busy}
+                <button type="button" className={`btn-sm${canEdit ? '' : ' is-inert-action'}`} data-testid={`kc-record-${l.id}`} data-react-door=""
+                  hidden={!armed[l.id]} disabled={busy || !canEdit}
                   onClick={() => { void record(l.id) }}>Save</button>
                </div>
               </td>
@@ -343,8 +351,8 @@ export function KeyContacts({ oppId, accountId, links, onChanged }: {
       ) : null}
 
       <div className="kc-add">
-        <select data-testid="kc-add-contact" value={addContact}
-          disabled={!accountId}
+        <select data-testid="kc-add-contact" value={addContact} data-react-door=""
+          disabled={!accountId || !canEdit}
           onChange={(e) => setAddContact(e.target.value)}>
           <option value="">Choose a contact</option>
           {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -369,7 +377,7 @@ export function KeyContacts({ oppId, accountId, links, onChanged }: {
             treatment - the same fault the retired New Lead Save had.
             `btn-sm` is what this estate puts on an add-row action:
             `tb-install-note-add` is the direct analogue. */}
-        <button type="button" className="btn-sm" data-testid="kc-add" disabled={busy}
+        <button type="button" className={`btn-sm${canEdit ? '' : ' is-inert-action'}`} data-testid="kc-add" data-react-door="" disabled={busy || !canEdit}
           onClick={() => { void add() }}>Add</button>
       </div>
 

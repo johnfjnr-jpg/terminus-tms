@@ -580,7 +580,7 @@ try {
       }
       await page.close()
     } finally {
-      await tearDown(TAG)
+      await tearDown(TAG, { purge: true })
     }
   }
 } finally {

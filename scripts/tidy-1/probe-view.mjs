@@ -494,7 +494,7 @@ try {
 } finally {
   await browser?.close()
   for (const t of [TAG, TAG_C]) {
-    try { await tearDown(t) } catch (e) { console.log(`TEARDOWN ${t}: ${e.message}`) }
+    try { await tearDown(t, { purge: true }) } catch (e) { console.log(`TEARDOWN ${t}: ${e.message}`) }
   }
   const ids = [T, C].filter(Boolean)
   const live = ids.length ? must(await db.from('records').select('id').in('id', ids).is('deleted_at', null).range(0, 9), 'teardown re-query') : []

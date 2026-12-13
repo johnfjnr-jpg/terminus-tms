@@ -12,7 +12,7 @@
 // discriminates is the SURVIVOR.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { admin, tearDown, tagsToSweep, TAG_CHUNK_SIZE } from '../fixtures.mjs'
+import { admin, tearDown, tagsToSweep, TAG_CHUNK_SIZE, purgeRun as sharedPurgeRun } from '../fixtures.mjs'
 import { tagOr } from '../lib/tag-filter.mjs'
 
 const db = admin()
@@ -482,85 +482,12 @@ test('tearDown reaches a record beyond row 1,000 of its own tag population', asy
 // run's tags AND belongs to the test account. The set is enumerated from the
 // database and must EQUAL the set this run created: a matching row the run did
 // not create stops the purge rather than widening it.
-const RESTRICT_CHILDREN = [
-  ['approvals', 'record_id'], ['audit_log', 'record_id'],
-  ['record_contacts', 'record_id'], ['record_contacts', 'contact_id'],
-  ['deal_sheet_versions', 'record_id'], ['transition_requests', 'record_id'],
-  ['records', 'parent_record_id'], ['records', 'account_id'],
-  ['records', 'parent_account_id'], ['records', 'installer_account_id'],
-]
-const CASCADE_CHILDREN = [
-  ['record_freshness', 'record_id'], ['opportunity_details', 'record_id'],
-  ['roles', 'record_id'], ['document_details', 'record_id'], ['track_approvers', 'record_id'],
-  ['opportunity_details', 'converted_from_test_bed_id'],
-]
+// MOVED to scripts/fixtures.mjs as the one definition the browser probes share
+// (John 2026-12-10). This test keeps ruling D1's exact scope: its tags are
+// unique to the run, so 'tags' mode stops on any tagged record it did not create.
 async function purgeRun(db, owner, runTags, created) {
-  const must = ({ data, error }, w) => { if (error) throw new Error(`purge ${w}: ${error.message}`); return data }
-  const count = async (q, w) => {
-    const { count: n, error, status } = await q
-    if (error) throw new Error(`purge ${w}: status ${status} ${error.message}`)
-    return n
-  }
-  const or = tagOr(runTags)
-  const chunks = (xs) => Array.from({ length: Math.ceil(xs.length / 150) }, (_, i) => xs.slice(i * 150, i * 150 + 150))
-
-  // 1. The run's records, from the DATABASE by tag.
-  const tagged = new Set()
-  for (let from = 0; ; from += 1000) {
-    const d = must(await db.from('record_revisions').select('id, record_id')
-      .or(or).eq('created_by', owner).order('id', { ascending: true }).range(from, from + 999), 'enumerate')
-    d.forEach((r) => tagged.add(r.record_id))
-    if (d.length < 1000) break
-  }
-  const strangers = [...tagged].filter((id) => !created.has(id))
-  if (strangers.length) {
-    throw new Error(`purge STOPPED: ${strangers.length} records carry this run's tags and were not `
-      + 'created by it. Not widening the purge (ruling D1).')
-  }
-  const ids = [...created]
-  if (!ids.length) return
-
-  // 2. Handed-away records come back to the test account, so the owner
-  // filter below can be applied rather than waived.
-  for (const c of chunks(ids)) {
-    must(await db.from('records').update({ owner_id: owner }).in('id', c).neq('owner_id', owner).select('id'), 'hand back')
-  }
-  let owned = 0
-  for (const c of chunks(ids)) {
-    owned += await count(db.from('records').select('id', { count: 'exact', head: true })
-      .in('id', c).eq('owner_id', owner), 'owned')
-  }
-  if (owned !== ids.length) throw new Error(`purge STOPPED: ${owned} of ${ids.length} records are the test account's`)
-
-  // 3. Every RESTRICT child is enumerated. The fixtures write none of them;
-  // one that holds a row was written by something else, and the purge stops.
-  for (const [table, col] of RESTRICT_CHILDREN) {
-    let n = 0
-    for (const c of chunks(ids)) n += await count(db.from(table).select('*', { count: 'exact', head: true }).in(col, c), `${table}.${col}`)
-    if (n) throw new Error(`purge STOPPED: ${table}.${col} holds ${n} rows naming this run's records. Not purged (ruling D1).`)
-  }
-
-  // 4. Revisions, then records. Both filters in each statement.
-  for (const c of chunks(ids)) {
-    must(await db.from('record_revisions').delete().in('record_id', c)
-      .eq('created_by', owner).or(or).select('id'), 'revisions')
-  }
-  for (const c of chunks(ids)) {
-    const gone = must(await db.from('records').delete().in('id', c).eq('owner_id', owner).select('id'), 'records')
-    assert.equal(gone.length, c.length, `purge: deleted ${gone.length} of ${c.length} records`)
-  }
-
-  // 5. ZERO ROWS OF THIS RUN REMAIN, in every table it wrote and every child.
-  const left = []
-  const tagRows = await count(db.from('record_revisions').select('id', { count: 'exact', head: true }).or(or), 'tag rows')
-  if (tagRows) left.push(`record_revisions by tag: ${tagRows}`)
-  for (const [table, col] of [['records', 'id'], ['record_revisions', 'record_id'], ...RESTRICT_CHILDREN, ...CASCADE_CHILDREN]) {
-    let n = 0
-    for (const c of chunks(ids)) n += await count(db.from(table).select('*', { count: 'exact', head: true }).in(col, c), `left ${table}.${col}`)
-    if (n) left.push(`${table}.${col}: ${n}`)
-  }
-  assert.deepEqual(left, [], `the purge left rows of this run behind: ${left.join('; ')}`)
-  console.log(`    purge: ${ids.length} records and their revisions removed; 0 rows of this run's tags remain`)
+  const { purged } = await sharedPurgeRun(db, owner, runTags, [...created], { mode: 'tags' })
+  console.log(`    purge: ${purged} records and every row under them removed; 0 rows of this run remain`)
 }
 
 // ── THE A1 RESIDUAL, ruled at the Phase 0 close ───────────────────────────
@@ -577,17 +504,25 @@ async function purgeRun(db, owner, runTags, created) {
 // teardown touches whose population is over the cap: 2,370 rows against
 // track_approvers' 5. Exercising the helper on a table of five would prove
 // nothing, which is R2's population clause in a different costume.
+//
+// RE-POINTED 2026-12-11 to `audit_log` (STEADY_1; the paragraph above is left
+// as written). The real purge's phase 1 removed the probe residue's requests
+// and left transition_requests at 286, under the cap, so this test went red
+// because the estate got cleaner: it was resting on litter (Verification 9).
+// audit_log is another table teardown touches and held 15,521 rows after the
+// purge's phase 1, which is where the child tables now stay. It too can be
+// purged down, so a test that builds its own supra-cap population is queued.
 test('the paging helper returns a whole supra-cap table, not its first page', async () => {
   const { admin, pagedSelect, pagedSelectIn } = await import('../fixtures.mjs')
   const { unrangedForCalibration } = await import('../lib/unbounded-selects.mjs')
   const db = admin()
-  const { count: exact, error } = await db.from('transition_requests')
+  const { count: exact, error } = await db.from('audit_log')
     .select('id', { count: 'exact', head: true })
   assert.equal(error, null, `count failed: ${error?.message}`)
   assert.ok(exact > 1000,
-    `transition_requests holds ${exact} rows, at or under the cap, so this proves nothing`)
+    `audit_log holds ${exact} rows, at or under the cap, so this proves nothing`)
 
-  const all = await pagedSelect(() => db.from('transition_requests').select('id'), 'all requests')
+  const all = await pagedSelect(() => db.from('audit_log').select('id'), 'all audit rows')
   console.log(`    pagedSelect: ${all.length} of ${exact} (exact count), cap 1000`)
   assert.equal(all.length, exact, 'the helper returned less than the table holds')
   assert.equal(new Set(all.map((r) => r.id)).size, all.length,
@@ -599,14 +534,14 @@ test('the paging helper returns a whole supra-cap table, not its first page', as
   // unranged read is a different thing from an overlooked one, and the code
   // should say which it is.
   const { data: onePage } = await unrangedForCalibration(
-    db.from('transition_requests').select('id'))
+    db.from('audit_log').select('id'))
   assert.equal(onePage.length, 1000, 'the unranged query no longer caps at 1000; re-derive this test')
 
   // And the `.in()` chunker, which fails on URL LENGTH rather than on the cap:
   // a different limit, the same class. IN_CHUNK is 150, so this needs more
   // than 150 ids to exercise more than one chunk.
   const ids = all.slice(0, 400).map((r) => r.id)
-  const back = await pagedSelectIn('transition_requests', 'id', 'id', ids, 'chunked')
+  const back = await pagedSelectIn('audit_log', 'id', 'id', ids, 'chunked')
   console.log(`    pagedSelectIn: ${back.length} rows over ${ids.length} ids in chunks of 150`)
   assert.equal(back.length, ids.length, 'the chunker lost rows across chunk boundaries')
   assert.equal(new Set(back.map((r) => r.id)).size, ids.length, 'the chunker returned a row twice')

@@ -10293,6 +10293,47 @@ fields.
 Verification 23 - two correct decisions about one behaviour - resolved by
 finding the axis they actually differ on rather than by picking a winner.
 
+#### SUPERSEDED IN PART, STEADY_1 item 2 (John's rulings of 2026-11-30)
+
+~~Buttons: a render sets each one from the record's situation, so the sweep may
+only ADD to that and never subtract.~~ The premise was that every button has a
+render writing its `disabled`. **Measured on the Opportunity view, it is not
+true of 11 of them** (Save changes, Discard, the latch, the four Commercials
+toggles, three note-history rungs and Approve pricing): React renders them with
+no `disabled` prop, so the sweep's one-way write was the only writer and a
+"not mine" pass followed by a "mine" pass left them disabled for good. And on
+10 more React and the sweep both wrote `disabled` (the K10 start finding).
+
+> **One writer per control, the one that already owns it.**
+> - **Group 1, React owns the door:** a control React renders a `disabled` prop
+>   for carries `data-react-door`, React combines `canEditFields()` (the same
+>   function the sweep asks) with its own terms, and the sweep skips it
+>   entirely. Today: the two pricing switch buttons, Add note, Save task, the
+>   key contact Record, Add and picker, Save version, the issue control and the
+>   approval request.
+> - **Group 2, the sweep owns it:** written both ways, but it re-enables only a
+>   control it disabled itself (`data-door-disabled`), as the tabindex restore
+>   already records what it changed. *Rests on:* a vanilla render still writing
+>   some buttons (Next Stage's gate) and running BEFORE the sweep in the load,
+>   so an unconditional `disabled = notMine` would undo it, which is this
+>   entry's original defect.
+> - **Fields:** unchanged, both ways.
+
+The shared components (NotesHistory, FollowUpTask) take the door as an OPTIONAL
+prop passed only on the Opportunity view. *Rests on:* `canEditFields()`
+answering false on a view with no door, the Leads list among them, so reading
+it inside the component would disable Add note on every lead card.
+
+**And the screen looks exactly as before (John 2026-12-10, departure 5).** The
+sweep put `is-inert-action` (opacity 0.45, no pointer events) on every action
+button of an unowned record and never on a field. So the group 1 BUTTONS carry
+it from their own render whenever the door is closed, and the marked contact
+picker, a select, does not. Before-and-after captures of one unowned record at
+1240, Reference and Commercials, differ only in the live clock.
+
+Guarded by `scripts/probe-door-one-writer.mjs` (gate stage `browser door one
+writer`), calibrated by `scripts/steady-1/calibrate-door-one-writer.mjs`.
+
 ### U2, U5, U6, U12, U13
 
 A section's own Save appears on its title line when that section is dirty, from
@@ -14318,6 +14359,137 @@ whole-table statements a run to about 20, and every page still reads the whole
 table. A future red on this test is investigated as a stall (the
 `fixtures.mjs:490` class), never retried. *(2026-11-24: since the index, no
 page reads the whole table. D6 is unchanged.)*
+
+# STEADY_1: A RUN HARD-PURGES ITS OWN ROWS, BROWSER PROBES INCLUDED
+
+**Ruled by John 2026-12-10 (STEADY_1_DEC_BRIEF.md, the browser probe
+self-purge).** Extends F5 TEARDOWN SCALE's D1 above rather than replacing it.
+
+- **One definition.** `purgeRun` moved from `teardown-scoping.test.mjs` to
+  `scripts/fixtures.mjs`; the test imports it.
+- **Children are deleted, in order**, where D1's version stopped on any
+  RESTRICT child: approvals, transition requests, versions, contact links,
+  audit rows, revisions, then the records, a record before anything in the set
+  it points at. *Rests on:* a browser probe writing through the API, so its
+  records always carry those rows; D1's test fixtures wrote none.
+- **Two ways to say "the run's own".** The test keeps D1's exact rule (its
+  per-run tags, and any tagged record it did not create stops the purge). A
+  browser probe's tags are fixed strings that old residue also carries, so its
+  set is what its own teardown soft-deleted, and a record in it created before
+  the run (less five minutes for clock skew) stops the purge. *Rests on:* a
+  killed earlier run being minutes or more old; a stranger younger than the
+  allowance would be purged.
+- **Every stop precedes every write**, so a refused purge leaves the set as it
+  found it (probe-purge-run.mjs P1 and P2 measure it).
+- `reference_number_counters` is never touched.
+
+# STEADY_1: NO SIGNED-IN CALLER FILTERS RECORDS BY NAME
+
+**Ruled by John 2026-12-10 (STEADY_1_DEC_BRIEF.md, item 3, option e1).**
+
+Measured 2026-12-10, read only: no code in `src/`, `frontend/` or
+`frontend-react/` filters `records` or `record_revisions` by `payload->>name`
+(a grep that finds the 16 callers in `scripts/` finds none there). Every such
+statement is sent by a script as `service_role`, chiefly `tearDown`.
+
+**What it means if that changes.** As `authenticated`, the same statement is a
+sequential scan of the whole table under RLS (7,032ms on 181,598 rows, John's
+block 4b). The PostgreSQL docs (section 39.5, Rules and Privileges) say an index
+scan cannot be chosen under RLS when the operator's function is not LEAKPROOF,
+and `textlike` / `texticlike` are not. So a signed-in name search needs its own
+design, not the trigram index. *Rests on:* no signed-in caller existing; a route
+that adds one re-opens this.
+
+**What does read as the user.** GET `/api/contacts`, `/api/accounts` and
+`/api/opportunities` build `createUserClient(request.jwt)`, so RLS runs on
+`records` and `record_revisions` with `auth.uid()` inline in the select policy.
+Their filters are leakproof equalities, so indexes stay usable; the per-row
+`auth.uid()` is the cost a `(select auth.uid())` wrapping (option e2) would
+remove.
+
+**Updated 2026-12-11 (John's ruling 2):** e2 is decided next round, on a cold
+GET `/api/contacts` measured after the purge (5 runs, server-side timing).
+
+# STEADY_1: THE REAL PURGE DELETES ONLY WHAT THE DRY RUN'S MANIFEST NAMES
+
+**Ruled by John 2026-12-11 (STEADY_1_DEC_BRIEF.md, ruling 5).** Written, not run;
+it runs only on John's approval, after his backup.
+
+**One enumeration, two scripts.** The enumeration, the keep set and the stops
+S1 to S3 moved out of the dry run into `scripts/steady-1/purge-lib.mjs`
+unchanged, and both the dry run and the real run call it. The dry run writes a
+MANIFEST outside the repository (`~/terminus-tms-backups/<date>/purge/`) naming,
+chunk by chunk, every row the real run may delete, and its totals must agree
+with the dry run's own counts, which are computed a different way. *Rests on:* a
+second copy of the enumeration would be a second reader of the set
+(Verification 20); the set the advisor reviewed must be the set deleted by
+construction.
+
+**The real run re-derives everything and compares, rather than trusting
+either side.** It re-runs the whole enumeration with the MANIFEST's cutoff
+(never its own clock, which would let records age into scope between the two
+runs), and stops unless the deletion and keep sets are identical. Each chunk then
+re-derives its records with both filters and every child table's rows, compares
+them with the manifest, and exports them as JSON lines, fsynced and read back,
+before its first delete. **So a stop leaves the chunk as it found it.**
+
+**Two markers, two jobs.** `BACKUP_TAKEN_AND_CHECKED` is John's, created by
+hand; the script refuses without it and never creates it. `PURGE_IN_FLIGHT` is
+the script's own, written before the first delete and removed only after the
+census passes, so a run that stopped part way refuses the next run instead of
+comparing against a half-deleted set (Verification 44's in-flight marker).
+
+**Updated 2026-12-11, John's later ruling the same day (the paragraph above is
+left as written).** No backup: the data is test data or quick to re-enter, and a
+backup is John's discretion (CLAUDE.md rule 14). John's marker stays as his
+deliberate sign-off that he means to purge and is renamed `PURGE_SIGNED_OFF`.
+John runs the real purge himself; Claude Code verifies afterwards. **After a
+stop** John deletes `PURGE_IN_FLIGHT` by hand, re-runs the dry run and runs the
+purge again; a stop leaves test data part cleaned, which is harmless, because
+the foreign keys enforce the delete order. **So a manifest is used once:** the
+real run renames `manifest.json` to `manifest.consumed-<time>.json` after its
+re-enumeration passes and before its first delete, and refuses without a
+`manifest.json`, so only a fresh dry run's manifest can drive the next run.
+*Rests on:* the re-enumeration stop already refusing a stale manifest whose set
+has changed; the rename also covers a stop that deleted nothing. Dropped by the
+same ruling: a resume mode, an approval/request/version fixture, a timing
+measurement and an `account_id` index.
+
+**Updated 2026-12-11, after the real run's exit 1 (John's fix A; the
+paragraphs above are left as written).** `document_details` is deleted
+EXPLICITLY, after the export and the both-filters check and before the records,
+with its count checked against the manifest's, both in the engine and in
+`purgeRun`. It is a cascade child of `records` and also carries the freshness
+trigger (`20260902000002`), whose AFTER DELETE upserts `record_freshness` for
+the record; inside a records delete that record is already gone and the
+foreign key refuses it. The real run deleted every phase-1 child and 625
+records, then stopped on the first record chunk holding a document, with that
+statement rolled back. *Rests on:* `document_details` being the only cascade
+child that carries the trigger (read from the migrations, not from
+`pg_trigger`). The schema fix (the trigger skipping a record that no longer
+exists) is queued as migration C; its behaviour inside a cascade is a reading
+of Postgres, not measured.
+
+**Updated 2026-12-12, after the second real run's exit 1 (John's ruling; the
+paragraphs above are left as written).** The second run deleted 62,125
+records in 2,485 record chunks, every document among them cleanly, and stopped
+on `track_approvers after: status 0 TypeError: fetch failed`: a cascade count
+that got no HTTP response at all, AFTER its chunk's delete had gone through.
+postgrest-js had already retried that HEAD three times over about 7 seconds;
+the outage outlasted it. **The engine now retries a request that got NO
+response (status 0) with backoff, 5 attempts over about 2 minutes, each retry
+logged with its time. A request the server answered is never retried, a 409
+included: that is a refusal.** A delete with no response is retried only when a
+re-read proves every row it targets is still there; when the re-read finds them
+all gone the delete was applied and is treated as done, and the chunk's
+cascades are then verified as for any chunk; anything in between stops. Every
+progress line of the real run now carries its time, and phase 2 logs every
+record chunk. *Rests on:* status 0 meaning no response was received
+(postgrest-js and auth-js both report a fetch failure that way, read from the
+installed source), and one DELETE statement being all or nothing, which is
+what lets a re-read decide whether it was applied. A 502, 503 or 504 from the
+gateway carries a status, so it is not retried by this layer (postgrest-js
+retries a 503 or 520 on a read by itself).
 
 # TIDY_1: TWO COMMERCIALS RULES STOP AT THE COMMERCIALS METHOD
 

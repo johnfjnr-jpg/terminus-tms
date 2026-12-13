@@ -331,6 +331,30 @@ export async function freshTestBed(tag) {
   return state
 }
 
+// ── A DOCUMENT WITH ITS document_details ROW (STEADY_1, 2026-12-11) ─────────
+//
+// The real purge's exit 1: document_details is a cascade child of records AND
+// carries the freshness trigger, so a records delete that cascades to it fails
+// on record_freshness_record_id_fkey. No fixture made a document, so no probe
+// had met it. Made the way the system makes one: a Test Bed of this tag, then
+// POST complete-document with a location (approve: false, so it stays a draft
+// and no gate moves). The document carries no name; tearDown reaches it as a
+// child of the tagged Test Bed.
+export async function freshDocument(tag) {
+  const bed = await freshTestBed(tag)
+  await api('POST', `/test-beds/${bed.bedId}/complete-document`, {
+    document_type: `${tag} document`, document_location: 'https://example.invalid/steady-1-purge', approve: false,
+  })
+  const db = admin()
+  const { data: docs, error } = await db.from('records').select('id').eq('parent_record_id', bed.bedId).eq('record_type', 'document').is('deleted_at', null)
+  if (error) throw new Error(`freshDocument: ${error.message}`)
+  if (docs.length !== 1) throw new Error(`freshDocument: expected one document under the bed, found ${docs.length}`)
+  const { count, error: dErr } = await db.from('document_details').select('record_id', { count: 'exact', head: true }).eq('record_id', docs[0].id)
+  if (dErr) throw new Error(`freshDocument details: ${dErr.message}`)
+  if (count !== 1) throw new Error(`freshDocument: the document has ${count} document_details rows, expected 1`)
+  return { ...bed, documentId: docs[0].id }
+}
+
 /**
  * A Contact the test user OWNS, created through the real route.
  *
@@ -590,7 +614,13 @@ async function chunkedWrite(table, column, values, apply, what) {
   }
 }
 
-export async function tearDown(explicitTag) {
+// The floor for tearDown's purge: when this process loaded the fixtures, less
+// FIVE MINUTES for clock skew between this machine and the database (the
+// estate has seen PGRST303 from skew of seconds). A record in a teardown set
+// created before it was left live by an earlier run, and the purge stops on it.
+const RUN_FLOOR = new Date(Date.now() - 5 * 60000).toISOString()
+
+export async function tearDown(explicitTag, { purge = false } = {}) {
   const db = admin()
   const tags = tagsToSweep(explicitTag)
   if (!tags.length) {
@@ -805,7 +835,175 @@ export async function tearDown(explicitTag) {
     const kept = JSON.parse(readFileSync(TAGS, 'utf8')).filter((t) => !tags.includes(t))
     writeFileSync(TAGS, JSON.stringify(kept, null, 2))
   } catch { /* no ledger, or unreadable: nothing to prune */ }
-  return { removed: live, remaining: 0, tags, handedBack: handedRows.length }
+  // STEADY_1 (John 2026-12-10): a browser probe passes { purge: true } and its
+  // own records are then HARD purged, children first, so residue stops
+  // growing. The soft delete above has already happened and been re-queried;
+  // the purge removes what is left of exactly that set.
+  const purged = purge ? (await purgeRun(db, TEST_USER_ID, tags, live.map((r) => r.id), { mode: 'floor', floor: RUN_FLOOR })).purged : 0
+  // A positive record that the purge RAN (Verification 12's sharpest form): a
+  // probe that purged nothing and one that never asked look identical in the
+  // database afterwards, so the line is the witness. 2026-12-11, ruling 4.
+  if (purge) console.log(`tearDown: purged ${purged} records of ${tags.join(', ')} and every row under them`)
+  return { removed: live, remaining: 0, tags, handedBack: handedRows.length, purged }
+}
+
+// ── STEADY_1: WHAT A RUN LEAVES BEHIND (John 2026-12-10) ────────────────
+//
+// Every table a fixture record's rows can sit in, children first in the order
+// a purge must delete them: approvals, transition requests and versions
+// before the revisions a version names, contact links and the audit trail,
+// then revisions, then the record. The cascade tables go with the record.
+// `residueOf` counts what is left of a set of records in all of them, so a
+// probe can assert it leaves NOTHING, not merely nothing live.
+export const PURGE_CHILDREN = [
+  ['approvals', 'record_id'], ['transition_requests', 'record_id'], ['deal_sheet_versions', 'record_id'],
+  ['record_contacts', 'record_id'], ['record_contacts', 'contact_id'], ['audit_log', 'record_id'],
+]
+export const PURGE_CASCADE = [
+  ['record_freshness', 'record_id'], ['opportunity_details', 'record_id'], ['document_details', 'record_id'],
+  ['roles', 'record_id'], ['track_approvers', 'record_id'],
+]
+export async function residueOf(ids) {
+  const left = {}
+  for (const [table, col] of [['records', 'id'], ['record_revisions', 'record_id'], ...PURGE_CHILDREN, ...PURGE_CASCADE]) {
+    let n = 0
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const { count, error, status } = await admin().from(table).select('*', { count: 'exact', head: true }).in(col, ids.slice(i, i + IN_CHUNK))
+      if (error) throw new Error(`residueOf ${table}.${col}: status ${status} ${error.message}`)
+      n += count
+    }
+    if (n) left[`${table}.${col}`] = n
+  }
+  return left
+}
+
+// ── purgeRun: A RUN HARD-PURGES ITS OWN ROWS, AND ONLY THEM ─────────────
+//
+// MOVED HERE from teardown-scoping.test.mjs (John 2026-12-10, the browser
+// probe self-purge), so the test:db suite and the browser probes share ONE
+// definition, and EXTENDED: the test's fixtures wrote no RESTRICT child, so
+// its version stopped on any; a browser probe writes through the API and its
+// records carry approvals, requests, versions, contact links and audit rows.
+// They are now deleted in PURGE_CHILDREN's order. Ruling D1 of F5_TEARDOWN_SCALE
+// (a departure from Verification 11's letter for test-owned rows) is what this
+// extends; reference_number_counters is never touched.
+//
+// SCOPE, both filters always: the records must be `owner`'s (handed-over ones
+// are handed back first) AND be the run's own. "The run's own" has two modes:
+//   tags   (the test:db suite; per-run unique tags): every record carrying
+//          `runTags` with a revision created by `owner` must be in `ids`. A
+//          tagged record the run did not create is a STRANGER and the purge
+//          stops rather than widening.
+//   floor  (the browser probes; their tags are fixed strings, so old residue
+//          carries them too): `ids` is what this teardown soft-deleted, and a
+//          record in it created before `floor` was left live by an earlier
+//          run. That is a stranger, and the purge stops.
+// It also STOPS on any row outside the set that points INTO it: a record's
+// parent, account, parent account or installer; a contact link from a record
+// outside; an approval outside on a request inside; a request outside freezing
+// a version inside; an opportunity_details row outside naming a test bed
+// inside (that one is ON DELETE SET NULL, so the purge would write to it).
+export async function purgeRun(db, owner, runTags, ids, { mode = 'tags', floor = null } = {}) {
+  const must = ({ data, error }, w) => { if (error) throw new Error(`purge ${w}: ${error.message}`); return data }
+  const set = new Set(ids)
+  if (!set.size) return { purged: 0 }
+  const chunks = (xs) => Array.from({ length: Math.ceil(xs.length / IN_CHUNK) }, (_, i) => xs.slice(i * IN_CHUNK, i * IN_CHUNK + IN_CHUNK))
+  const all = [...set]
+
+  // 1. Strangers.
+  if (mode === 'tags') {
+    const or = tagOr(runTags)
+    const tagged = new Set()
+    for (let from = 0; ; from += 1000) {
+      const d = must(await db.from('record_revisions').select('id, record_id')
+        .or(or).eq('created_by', owner).order('id', { ascending: true }).range(from, from + 999), 'enumerate')
+      d.forEach((r) => tagged.add(r.record_id))
+      if (d.length < 1000) break
+    }
+    const strangers = [...tagged].filter((id) => !set.has(id))
+    if (strangers.length) throw new Error(`purge STOPPED: ${strangers.length} records carry this run's tags and were not created by it. Not widening the purge.`)
+  } else {
+    if (!floor) throw new Error('purge STOPPED: floor mode needs a floor')
+    const rows = await pagedSelectIn('records', 'id, created_at', 'id', all, 'floor')
+    const early = rows.filter((r) => r.created_at < floor)
+    if (early.length) throw new Error(`purge STOPPED: ${early.length} records in the set were created before this run (${floor}); an earlier run left them. Not purged.`)
+  }
+
+  // 2. Nothing outside points in. BEFORE any write: every stop in this
+  // function comes before the first change it makes, so a stop leaves the
+  // set exactly as it found it (measured by probe-purge-run.mjs P1 and P2).
+  const inward = []
+  for (const col of ['parent_record_id', 'account_id', 'parent_account_id', 'installer_account_id']) {
+    const r = await pagedSelectIn('records', 'id', col, all, `inward ${col}`)
+    if (r.some((x) => !set.has(x.id))) inward.push(`records.${col}`)
+  }
+  const links = await pagedSelectIn('record_contacts', 'id, record_id, contact_id', 'contact_id', all, 'links in')
+  if (links.some((l) => !set.has(l.record_id))) inward.push('record_contacts.contact_id')
+  const reqs = await pagedSelectIn('transition_requests', 'id, record_id', 'record_id', all, 'requests')
+  const reqIds = reqs.map((q) => q.id)
+  const viaReq = await pagedSelectIn('approvals', 'id, record_id', 'request_id', reqIds, 'approvals by request')
+  if (viaReq.some((a) => !set.has(a.record_id))) inward.push('approvals.request_id')
+  const vers = await pagedSelectIn('deal_sheet_versions', 'id', 'record_id', all, 'versions')
+  const freezing = await pagedSelectIn('transition_requests', 'id, record_id', 'frozen_version_id', vers.map((v) => v.id), 'freezing')
+  if (freezing.some((q) => !set.has(q.record_id))) inward.push('transition_requests.frozen_version_id')
+  // opportunity_details has no `id` column, so it cannot go through the
+  // id-ordered pager; one bounded read per chunk, refused if it could truncate.
+  const conv = []
+  for (const c of chunks(all)) {
+    const d = must(await db.from('opportunity_details').select('record_id').in('converted_from_test_bed_id', c).range(0, 999), 'conversions')
+    if (d.length === 1000) throw new Error('purge STOPPED: a conversions read reached 1,000 rows and may be truncated')
+    conv.push(...d)
+  }
+  if (conv.some((o) => !set.has(o.record_id))) inward.push('opportunity_details.converted_from_test_bed_id')
+  if (inward.length) throw new Error(`purge STOPPED: rows outside this run point into it: ${[...new Set(inward)].join(', ')}`)
+
+  // 3. Handed-over records come back to `owner`, so the owner filter applies.
+  for (const c of chunks(all)) must(await db.from('records').update({ owner_id: owner }).in('id', c).neq('owner_id', owner).select('id'), 'hand back')
+  const owned = await pagedSelectIn('records', 'id, parent_record_id, account_id, parent_account_id, installer_account_id', 'id', all, 'owned', (q) => q.eq('owner_id', owner))
+  if (owned.length !== set.size) throw new Error(`purge STOPPED: ${owned.length} of ${set.size} records are the owner's`)
+
+
+  // 4. Children, in order, each scoped to the set.
+  for (const c of chunks(all)) must(await db.from('approvals').delete().in('record_id', c).select('id'), 'approvals')
+  for (const c of chunks(all)) must(await db.from('transition_requests').delete().in('record_id', c).select('id'), 'requests')
+  for (const c of chunks(all)) must(await db.from('deal_sheet_versions').delete().in('record_id', c).select('id'), 'versions')
+  for (const c of chunks(all)) must(await db.from('record_contacts').delete().in('record_id', c).select('id'), 'contact links')
+  for (const c of chunks(all)) must(await db.from('audit_log').delete().in('record_id', c).select('id'), 'audit')
+  for (const c of chunks(all)) {
+    let q = db.from('record_revisions').delete().in('record_id', c)
+    if (mode === 'tags') q = q.eq('created_by', owner).or(tagOr(runTags))
+    must(await q.select('id'), 'revisions')
+  }
+  // 4b. document_details, EXPLICITLY, before the records (John 2026-12-11,
+  // after the real purge's exit 1). It is a cascade child of records AND
+  // carries the freshness trigger, whose AFTER DELETE upserts record_freshness
+  // for the record: inside a records delete that record is already gone and
+  // the foreign key refuses it (409, record_freshness_record_id_fkey). Here the
+  // record still exists, so the trigger only refreshes a row that is there.
+  for (const c of chunks(all)) must(await db.from('document_details').delete().in('record_id', c).select('record_id'), 'document details')
+  // 5. Records, a record before anything in the set it points at.
+  let left = owned
+  while (left.length) {
+    const pointedAt = new Set(left.flatMap((r) => [r.parent_record_id, r.account_id, r.parent_account_id, r.installer_account_id]).filter(Boolean))
+    const leaves = left.filter((r) => !pointedAt.has(r.id))
+    if (!leaves.length) throw new Error('purge STOPPED: the set\'s records point at each other in a cycle')
+    for (const c of chunks(leaves.map((r) => r.id))) {
+      const gone = must(await db.from('records').delete().in('id', c).eq('owner_id', owner).select('id'), 'records')
+      if (gone.length !== c.length) throw new Error(`purge: deleted ${gone.length} of ${c.length} records`)
+    }
+    const done = new Set(leaves.map((r) => r.id))
+    left = left.filter((r) => !done.has(r.id))
+  }
+
+  // 6. Re-query: nothing of the set remains anywhere.
+  const residue = await residueOf(all)
+  if (mode === 'tags') {
+    const { count: tagRows, error } = await db.from('record_revisions').select('id', { count: 'exact', head: true }).or(tagOr(runTags))
+    if (error) throw new Error(`purge tag rows: ${error.message}`)
+    if (tagRows) residue['record_revisions by tag'] = tagRows
+  }
+  if (Object.keys(residue).length) throw new Error(`the purge left rows of this run behind: ${JSON.stringify(residue)}`)
+  return { purged: set.size }
 }
 
 // Only when this file is the thing being RUN. Without the guard, importing it

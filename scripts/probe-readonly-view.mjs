@@ -376,5 +376,5 @@ if (approverRowId) {
     .select('id', { count: 'exact', head: true }).eq('id', approverRowId)
   if (count !== 0) console.log(`  WARNING: the probe's approver seat ${approverRowId} survived teardown`)
 }
-await tearDown()
+await tearDown(undefined, { purge: true })
 process.exit(fail.length ? 1 : 0)

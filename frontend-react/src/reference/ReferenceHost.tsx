@@ -325,12 +325,14 @@ export function ReferenceHost({ opp, registerReload }: {
             title="Notes"
             actionsInHeader
             resetKey={opp.id}
+            door={shell.canEditFields()}
             onAdd={addNote} />}
         followUp={
           <FollowUpTask
             date={String(record.payload?.followUpDate ?? '')}
             description={String(record.payload?.followUpDescription ?? '')}
             resetKey={opp.id}
+            door={shell.canEditFields()}
             onSave={(next) => { void saveFollowUp(next) }} />} />
       {/* The shell's renderer returns HTML because the sentence carries a
           control. A surface that could only render text would have to invent
