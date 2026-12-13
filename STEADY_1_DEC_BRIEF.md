@@ -221,3 +221,18 @@ STEADY_1: the second real purge ended exit 1 overnight (2026-12-11/12). Error: "
 4. Report the progress, the fix evidence, the new dry-run counts, and the exact commands John runs next (remove PURGE_IN_FLIGHT, check PURGE_SIGNED_OFF in the 2026-12-11 folder, the purge command with PURGE_DATE=2026-12-11 and caffeinate -i, the analyze line). STOP.
 
 Do not run git push. Pushes are John's alone.
+
+### Rulings of 2026-12-13 on the third real run and the round close, appended verbatim (John)
+
+STEADY_1: John ran the third real purge (real-run-3.log, PURGE_DATE=2026-12-11, NordVPN off). Exit code: <fill in>. He ran analyze on records, record_revisions and audit_log.
+
+Rulings on the 2026-12-12 report: the fetch-scan exemption for probe-purge-engine.mjs is ACCEPTED; retrying status 0 only (not gateway 5xx) is ACCEPTED.
+
+For the record, if not already appended: CONFIRMED cause of run 2's failure. macOS log at 00:29:23 shows com.nordvpn.NordVPN.Tunnel exited and restarted, the same minute real-run-2.log stopped. John runs long jobs with NordVPN off. The retry fix stays.
+
+Now:
+1. Verify independently: a dry run pinned to PURGE_CUTOFF=2026-12-04T08:51:21.876Z with DRY_MANIFEST=0 must find 0 to delete and the same 2,714 kept, id for id. Read the census line in real-run-3.log. Report row counts of records, record_revisions and audit_log after the purge, the run's time, and any RETRY lines.
+2. Measure cold GET /api/contacts, 5 runs, server-side timing; compare with 4.7s on 2026-12-10.
+3. Then the round close as the brief sets it: full gate, merge --no-ff, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP.
+
+Do not run git push. Pushes are John's alone.
