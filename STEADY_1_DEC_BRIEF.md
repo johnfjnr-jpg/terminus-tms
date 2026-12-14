@@ -236,3 +236,39 @@ Now:
 3. Then the round close as the brief sets it: full gate, merge --no-ff, merged gate, git ls-remote origin, close-out ending "ready for John's push", STOP.
 
 Do not run git push. Pushes are John's alone.
+
+### The push, and the next round's queue, 2026-12-14, appended verbatim (John)
+
+STEADY_1: PUSHED by John, 2026-12-14. origin/main = 142da463539a64fbb68d399dc39d2e446fd3ef22 (443c3d6..142da46, fast-forward).
+
+1. git fetch origin; confirm local main and origin/main both read 142da46 and that only the two untracked export files show in git status. Stay on main.
+2. Record the push in STEADY_1_DEC_BRIEF.md through scripts/edit.mjs, with the next round's queue in this order:
+   1. unchecked revisions reads in contacts.js:124, accounts.js:117, opportunities.js:43 (Verification 8)
+   2. the 5,130 harness-minted record types
+   3. migration C (freshness trigger skips a deleted record)
+   4. e2 (select auth.uid() wrap), low priority: cold contacts is ~1.2s at 40,609 records (the 4.7s baseline was John's dev-server log on 2026-12-10, first GET /api/contacts after a restart, 4,722ms)
+   5. a test that builds its own supra-cap population
+   Carried: Next Stage's two coordinated writers, records_variant_idx and records_industry_id_idx unused, retire the B detector, prototype term-quote-tab artboards 4 and 6 carry 3,978,240 (correct 4,026,624.00).
+3. Commit that docs change only. Report the hash and STOP. Do not push.
+
+Do not run git push. Pushes are John's alone.
+
+### STEADY_1 closed: pushed 2026-12-14
+
+- origin/main is 142da463539a64fbb68d399dc39d2e446fd3ef22, pushed by John (443c3d6..142da46, fast-forward). Confirmed after git fetch origin on 2026-12-14: local main and origin/main both read 142da46, and git status shows only the two untracked export files.
+- The 4.7s contacts baseline is now sourced: John's dev-server log on 2026-12-10, the first GET /api/contacts after a restart, 4,722ms. That is the same shape as this round's measurement (the first request a fresh server handles), so the comparison with the 1.22s median is like for like on the process. Whether the database cache was cold on 2026-12-10 is not recorded.
+
+**The next round's queue, in John's order:**
+
+1. The unchecked revisions reads in contacts.js:124, accounts.js:117 and opportunities.js:43 (Verification 8).
+2. The 5,130 harness-minted record types.
+3. Migration C: the freshness trigger skips a record that no longer exists.
+4. e2, the `(select auth.uid())` policy wrap. Low priority: cold contacts is about 1.2s at 40,609 records.
+5. A test that builds its own supra-cap population.
+
+**Carried:**
+
+- Next Stage's two coordinated writers.
+- records_variant_idx and records_industry_id_idx are unused.
+- Retire the B detector.
+- Prototype term-quote-tab artboards 4 and 6 carry 3,978,240; the correct figure is 4,026,624.00.
