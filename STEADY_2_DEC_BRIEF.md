@@ -114,3 +114,15 @@ New queue item: the cold GET /api/contacts takes ~1.2 s while its database query
 Continue the build as ruled.
 
 Do not run git push. Pushes are John's alone.
+
+### Rulings on stop 1, 2026-12-15, appended verbatim (John)
+
+STEADY_2: rulings on stop 1 (2026-12-15). Append verbatim and report the commit at the top of the next report.
+
+1. The 26 discarded audit_log inserts: option (a). Each becomes `const { error } = await ...; if (error) request.log.error(...)` and the route still answers success, because the main write has landed. QUEUE for a later round: write each audit row in the same transaction as its main write (an RPC), so neither can exist without the other.
+2. transitions.js:307: APPROVED, move the approvalErr check above the first use of candidates.
+3. ACCEPTED: the scope-aware scanner without a real parser; the transitional per-file count of 95, which must fall with each fix and is deleted when the strict zero test turns on; item 5's measured 8.5 to 9.7 s; item 6 and the D check.
+
+Continue as ruled: the fixes (classes A and B first, then C and D, then the 26 and 307), with the PATCH /opportunities/:id probe; turn the strict guard on at zero. Then items 2a to 2c, then the 2d dry run and the item 3 diff, and the second stop. Nothing deletes.
+
+Do not run git push. Pushes are John's alone.
