@@ -98,3 +98,19 @@ Note: the brief's cited heading "Pushed (John, 2026-12-14)" is the block "The pu
 Build in this order: 6, 5, 1 (guard then fixes), 2a-c, 2d dry run, 3 (file and diff). STOP after each of: the item 1 guard red, and the item 2d dry run and item 3 diff, reporting both together at the end. Nothing deletes.
 
 Do not run git push. Pushes are John's alone.
+
+### Results from John's SQL, 2026-12-15, appended verbatim (John)
+
+STEADY_2 results from John's SQL (2026-12-15). Append verbatim.
+
+C-1: RED as expected. ERROR 23503 on record_freshness_record_id_fkey, from touch_record_freshness() line 19, fired by "delete from public.records". Rolled back.
+
+E-1: the five live policies match the migration files exactly (records_select and record_revisions_select `auth.uid() IS NOT NULL`; records_insert `auth.uid() = owner_id`; records_update qual `auth.uid() = owner_id`; record_revisions_insert with_check as in the file).
+
+E-2 (second, warm readings): inline 1.659 ms, wrapped 1.426 ms, difference 0.23 ms. The wrapped plan shows InitPlan 1 as designed. Under the 50 ms bar: e2 is QUEUED again, no migration this round.
+
+New queue item: the cold GET /api/contacts takes ~1.2 s while its database query takes under 2 ms. Profile where the time goes (process start, the route's other reads, round trips to Supabase) in a later round.
+
+Continue the build as ruled.
+
+Do not run git push. Pushes are John's alone.
