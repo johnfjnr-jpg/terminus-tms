@@ -72,3 +72,29 @@ Next Stage's two coordinated writers; records_variant_idx and records_industry_i
 ## Phase 0 report shape
 
 "Not done, first", then items 1 to 6, then any SQL for John in its own block (read only, each block run on its own), then options per item with a recommendation. No fixes in Phase 0.
+
+### Rulings on Phase 0, 2026-12-15, appended verbatim (John)
+
+STEADY_2: rulings on Phase 0 (2026-12-15). Append verbatim and report the commit at the top of the next report.
+
+1. ITEM 1: option (a). Build the scope-aware guard first, red first, calibrated both ways as designed (fires on an injected unchecked read, on the records.js:147 other-route shape, on a check past any fixed window; silent on the checked forms; raises on an unparseable chain). Then fix all 64: classes A and B first (data risk), then C and D. Every failed read answers 500 with a plain message in the existing shape. The five 404-on-error sites split: error -> 500, no row -> 404. opportunities.js:377's swallowed currentRates() fails too, unless you write a reason at the site and report it. For transition-requests.js:147, report whether raise_transition_request refuses a second open request on its own. For PATCH /opportunities/:id (opportunities.js:1097), add a probe that a failed before-read returns 500 and writes no revision.
+
+2. ITEM 2: option (a).
+   a. resolveOwnerId pins the probe account from session-ref.json; never "the first listed user".
+   b. Verification 11 is relaxed for the verify harness and the test:db fixtures, as it was for browser probes (John's ruling): their teardown purges the run's own records through purgeRun (mode: 'tags') after the soft delete is verified. Update CLAUDE.md / DESIGN_PRINCIPLES with the struck reasoning left visible.
+   c. A db-suite assertion after the suite: no harness_ record of this run's tags remains.
+   d. Write purge-harness-residue.mjs as a DRY RUN only, reusing purge-lib: scope record_type LIKE 'harness_%' AND deleted_at before a fixed cutoff, applied on every delete; never filtered by owner; a keep set for anything outside pointing in; the 23 live stage_gate_rules of the 2026-09-13 harness type listed as their own line. Report counts. Nothing deletes; John runs any real run.
+
+3. ITEM 3: write 20261215000001_freshness_skips_a_deleted_record.sql. Show a line-by-line diff of the new function against touch_record_freshness as defined in 20260902000002 (and any later migration that redefined it), proving only the exists guard and the explicit `volatile` differ: same SECURITY setting, same search_path, same owner and grants (restate any grants the original had). John has run C-1 (result to follow). C-2 waits for John's advisor to review the diff. Fix A's explicit deletes STAY.
+
+4. ITEM 4: John runs E-1 and E-2 only. E-3 is NOT run. Decide on E-2's second readings; if the difference is under ~50 ms, queue e2 again.
+
+5. ITEM 5: approved as designed. Report the measured time.
+
+6. ITEM 6: approved. Delete b-detector.mjs, calibrate-b-detector.mjs, gen-b-rehearsal.mjs and b-rehearsal.sql (git keeps history); remove HAS_B and viaMain from probe-view; update PROBES.md in the same commit. Migration D was applied 2026-11-27: confirm against the database that D's rows are present, then remove probe-view's "waits for migration D" branch too.
+
+Note: the brief's cited heading "Pushed (John, 2026-12-14)" is the block "The push, and the next round's queue, 2026-12-14" in 2a9ef37, as you found.
+
+Build in this order: 6, 5, 1 (guard then fixes), 2a-c, 2d dry run, 3 (file and diff). STOP after each of: the item 1 guard red, and the item 2d dry run and item 3 diff, reporting both together at the end. Nothing deletes.
+
+Do not run git push. Pushes are John's alone.
