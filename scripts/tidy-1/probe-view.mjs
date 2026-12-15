@@ -8,13 +8,11 @@
 // record's revision as the fingerprint (Verification 40's "a 2xx is not a
 // write"), and every wait is on state only the new outcome satisfies.
 //
-// THE FIXTURES, DECLARED (Verification 47's clause). Migration B is not
-// applied, and on this branch the create-opportunity route calls B's
-// signature, so `freshOpportunity` cannot run. Until B is present this probe
-// creates each opportunity by MAIN'S path, the one every live opportunity was
-// made by: the contact through the API, then, as the signed-in user, the
-// reference code issued and the two-step create function called, exactly as
-// main's route does. Once B's signature answers, it uses the route. The C
+// THE FIXTURES, DECLARED (Verification 47's clause). Each opportunity is made
+// by the create-opportunity route through `freshOpportunity`. (Until B was
+// applied this probe carried a second path, main's create steps by hand, and a
+// detector choosing between them; both were retired in STEADY_2 item 6, once
+// main had carried B since 2026-11-30.) The C
 // fixture carries a stored country NOT in the list ("Singaore"), the shape
 // Phase 0 measured on live records; creation does not ask the list, only the
 // record's save does (CR1).
@@ -24,13 +22,9 @@
 // by measuring each figure's single-line width, not by counting (HD).
 import { loadPuppeteer } from '../lib/puppeteer.mjs'
 import { api } from '../api-client.mjs'
-import { freshOpportunity, tearDown, admin, assertFresh } from '../fixtures.mjs'
+import { freshOpportunity, tearDown, admin } from '../fixtures.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
-import { createUserClient } from '../../src/supabase.js'
-import { issueReferenceNumber } from '../../src/lib/reference-number.js'
-import { countryToCode } from '../../src/lib/country-code.js'
-import { readSystemDefaults, initialPayload } from '../../src/lib/system-defaults.js'
-import { detectB } from './b-detector.mjs'
+
 
 const TAG = process.argv[2] ?? `tdv${Date.now().toString(36)}`
 const TAG_C = `${TAG}c`
@@ -49,9 +43,6 @@ const REF = new URL(process.env.SUPABASE_URL).hostname.split('.')[0]
 const db = admin()
 
 // ── FIXTURES ─────────────────────────────────────────────────────────────
-// Both verdicts defined, anything else a stop: scripts/tidy-1/b-detector.mjs
-const HAS_B = await detectB(db)
-read('fixture path', HAS_B ? 'the route (B is applied)' : 'main\'s path (B is not applied; PGRST202 on B\'s signature)')
 
 // `atCreation` goes into the created payload (a stored country, which only
 // the record's SAVE asks the list about); `after` is then written through the
@@ -59,7 +50,7 @@ read('fixture path', HAS_B ? 'the route (B is applied)' : 'main\'s path (B is no
 // requires every configured default, so a non-default duration cannot be
 // created, only saved).
 async function freshOpp(tag, pricingMethod, atCreation = {}, after = {}) {
-  const id = HAS_B ? await viaRoute(tag, pricingMethod, atCreation) : await viaMain(tag, pricingMethod, atCreation)
+  const id = await viaRoute(tag, pricingMethod, atCreation)
   if (Object.keys(after).length) {
     const r = await latest(id)
     await api('PATCH', `/opportunities/${id}`, { payload: after, expected_revision: r.revision_number })
@@ -78,32 +69,7 @@ async function viaRoute(tag, pricingMethod, atCreation) {
   }
   return s.oppId
 }
-async function viaMain(tag, pricingMethod, atCreation) {
-  const industry = (await api('GET', '/industries')).data[0]
-  const accounts = (await api('GET', '/accounts')).data
-  const contact = (await api('POST', '/contacts', {
-    name: `${tag} Contact`, company: `${tag} Holdings`, email: `${tag.toLowerCase()}@example.invalid`, mobile: '+65 9000 0001',
-    industry_id: industry.id, source: 'Direct Outreach', jobRole: 'Head of Infrastructure', linkedin: 'https://example.invalid/in/x',
-    address: '1 Fixture Street', address2: 'Level 2', city: 'Singapore', postcode: '018956', country: 'Singapore', region: 'Asia Pacific',
-    summary: `Fixture for ${tag}.`,
-  })).data
-  await api('POST', `/contacts/${contact.id}/link-account`, { account_id: accounts[0].id })
-  await api('POST', `/records/${contact.id}/transition`, { to_stage: 'Qualified' })
-  // MAIN'S ROUTE, step for step, as the signed-in user.
-  const udb = createUserClient(session.access_token)
-  const ind = must(await udb.from('industries').select('short_code').eq('id', industry.id).maybeSingle(), 'industry')
-  const referenceCode = await issueReferenceNumber(udb, countryToCode('Singapore'), ind.short_code)
-  const prob = must(await udb.from('stage_probability_defaults').select('default_probability_pct').eq('record_type', 'opportunity')
-    .is('variant', null).eq('stage', 'Qualification').maybeSingle(), 'probability default')
-  const defaults = initialPayload(await readSystemDefaults(udb))
-  const opp = must(await udb.rpc('create_opportunity_from_contact', {
-    p_contact_id: contact.id,
-    p_payload: { ...defaults, name: `${tag} Opportunity`, company_name: accounts[0].name ?? '', customerLead: contact.payload?.name ?? `${tag} Contact`, pricingMethod, ...atCreation },
-    p_reference_code: referenceCode, p_probability_pct: prob?.default_probability_pct ?? null,
-  }), 'create (main\'s path)')
-  await assertFresh(opp.id, tag)
-  return opp.id
-}
+
 const latest = async (id) => must(await db.from('record_revisions').select('payload, revision_number').eq('record_id', id)
   .order('revision_number', { ascending: false }).limit(1).single(), 'latest revision')
 const waitDb = async (id, pred, ms = 20000) => {
@@ -372,14 +338,12 @@ try {
   `${folded.status} ${r6b.payload.country} / ${r6b.payload.commCountry}`)
 
   // ── S6b: CR1a, accents, on the server and from the click ────────────────
-  // Needs an accented row, which only migration D brings. Before D this reads
-  // as waiting; once the table is the full list (249 rows) a missing Côte
-  // d'Ivoire FAILS rather than skipping, so the gate cannot pass it silently.
+  // Needs an accented row, which migration D brought (applied 2026-11-27;
+  // STEADY_2 item 6 retired the "waits for migration D" branch). A missing
+  // Côte d'Ivoire now FAILS, so the gate cannot pass it silently.
   const ivory = (list.data ?? []).find((r) => r.country === "Côte d'Ivoire")
-  if (!ivory) {
-    check('S6b CR1a: no Côte d\'Ivoire only because D is not applied yet', (list.data?.length ?? 0) < 249, `${list.data?.length} rows`)
-    read('S6b CR1a accents', `waits for migration D: country_regions holds ${list.data?.length} rows and no Côte d'Ivoire`)
-  } else {
+  check('S6b CR1a: country_regions holds Côte d\'Ivoire (migration D)', !!ivory, `${list.data?.length} rows`)
+  if (ivory) {
     const r7 = await latest(T)
     const acc = await api('PATCH', `/opportunities/${T}`, { payload: { country: "cote d'ivoire", region: ivory.region }, expected_revision: r7.revision_number })
     const r7b = await latest(T)
