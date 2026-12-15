@@ -510,39 +510,70 @@ async function purgeRun(db, owner, runTags, created) {
 // and left transition_requests at 286, under the cap, so this test went red
 // because the estate got cleaner: it was resting on litter (Verification 9).
 // audit_log is another table teardown touches and held 15,521 rows after the
+// audit_log is another table teardown touches and held 15,521 rows after the
 // purge's phase 1, which is where the child tables now stay. It too can be
 // purged down, so a test that builds its own supra-cap population is queued.
+//
+// BUILT 2026-12-15 (STEADY_2 item 5, John's ruling; the two paragraphs above
+// are left as written). The test now makes its own population: one tagged
+// record the test account owns, built as every fixture is (`tagged`), and
+// SUPRA_CAP audit rows against it, inserted in batches. Every read is filtered
+// to that record, so the count and the pages describe rows this run created
+// and nothing else, and the test passes on an EMPTY estate (Verification 9's
+// litter clause: it no longer rests on anybody's residue). The run's record
+// and every row under it are then purged through purgeRun (mode 'tags').
+const SUPRA_CAP = 1050
 test('the paging helper returns a whole supra-cap table, not its first page', async () => {
-  const { admin, pagedSelect, pagedSelectIn } = await import('../fixtures.mjs')
+  const { pagedSelect, pagedSelectIn } = await import('../fixtures.mjs')
   const { unrangedForCalibration } = await import('../lib/unbounded-selects.mjs')
-  const db = admin()
-  const { count: exact, error } = await db.from('audit_log')
-    .select('id', { count: 'exact', head: true })
-  assert.equal(error, null, `count failed: ${error?.message}`)
-  assert.ok(exact > 1000,
-    `audit_log holds ${exact} rows, at or under the cap, so this proves nothing`)
+  const t0 = Date.now()
+  const session = JSON.parse((await import('fs')).readFileSync(
+    '/Users/johnfryatt/terminus-tms/session-ref.json', 'utf8'))
+  const owner = session.user.id
+  const tag = `tdpage-${stamp()}`
+  const rec = await tagged(tag, owner)
+  try {
+    for (let i = 0; i < SUPRA_CAP; i += 500) {
+      const rows = Array.from({ length: Math.min(500, SUPRA_CAP - i) }, (_, k) => ({
+        record_id: rec, record_type: 'opportunity', action: 'paging_calibration',
+        actor_id: owner, detail: { tag, n: i + k },
+      }))
+      const back = must(await db.from('audit_log').insert(rows).select('id'), `insert audit batch ${i}`)
+      assert.equal(back.length, rows.length, `audit batch ${i}: ${back.length} of ${rows.length} inserted`)
+    }
 
-  const all = await pagedSelect(() => db.from('audit_log').select('id'), 'all audit rows')
-  console.log(`    pagedSelect: ${all.length} of ${exact} (exact count), cap 1000`)
-  assert.equal(all.length, exact, 'the helper returned less than the table holds')
-  assert.equal(new Set(all.map((r) => r.id)).size, all.length,
-    'the helper returned a row twice, which is what paging without a stable ORDER BY does')
 
-  // The unranged counterfactual, asserted rather than assumed - and it must
-  // STAY unranged, because it is what proves the cap is real. Wrapped in the
-  // guard's own declared exemption rather than allowlisted: a deliberate
-  // unranged read is a different thing from an overlooked one, and the code
-  // should say which it is.
-  const { data: onePage } = await unrangedForCalibration(
-    db.from('audit_log').select('id'))
-  assert.equal(onePage.length, 1000, 'the unranged query no longer caps at 1000; re-derive this test')
+    const { count: exact, error } = await db.from('audit_log')
+      .select('id', { count: 'exact', head: true }).eq('record_id', rec)
+    assert.equal(error, null, `count failed: ${error?.message}`)
+    assert.equal(exact, SUPRA_CAP, `this run's audit rows count ${exact}, not the ${SUPRA_CAP} it inserted`)
 
-  // And the `.in()` chunker, which fails on URL LENGTH rather than on the cap:
-  // a different limit, the same class. IN_CHUNK is 150, so this needs more
-  // than 150 ids to exercise more than one chunk.
-  const ids = all.slice(0, 400).map((r) => r.id)
-  const back = await pagedSelectIn('audit_log', 'id', 'id', ids, 'chunked')
-  console.log(`    pagedSelectIn: ${back.length} rows over ${ids.length} ids in chunks of 150`)
-  assert.equal(back.length, ids.length, 'the chunker lost rows across chunk boundaries')
-  assert.equal(new Set(back.map((r) => r.id)).size, ids.length, 'the chunker returned a row twice')
+    const all = await pagedSelect(() => db.from('audit_log').select('id').eq('record_id', rec), 'this run\'s audit rows')
+    console.log(`    pagedSelect: ${all.length} of ${exact} (exact count), cap 1000`)
+    assert.equal(all.length, exact, 'the helper returned less than the population holds')
+    assert.equal(new Set(all.map((r) => r.id)).size, all.length,
+      'the helper returned a row twice, which is what paging without a stable ORDER BY does')
+
+    // The unranged counterfactual, asserted rather than assumed - and it must
+    // STAY unranged, because it is what proves the cap is real. Wrapped in the
+    // guard's own declared exemption rather than allowlisted.
+    const { data: onePage, error: e1 } = await unrangedForCalibration(
+      db.from('audit_log').select('id').eq('record_id', rec))
+    assert.equal(e1, null, `unranged read failed: ${e1?.message}`)
+    assert.equal(onePage.length, 1000, 'the unranged query no longer caps at 1000; re-derive this test')
+
+    // And the `.in()` chunker, which fails on URL LENGTH rather than on the
+    // cap: a different limit, the same class. IN_CHUNK is 150, so 400 ids
+    // exercise three chunks.
+    const ids = all.slice(0, 400).map((r) => r.id)
+    const back = await pagedSelectIn('audit_log', 'id', 'id', ids, 'chunked')
+    console.log(`    pagedSelectIn: ${back.length} rows over ${ids.length} ids in chunks of 150`)
+    assert.equal(back.length, ids.length, 'the chunker lost rows across chunk boundaries')
+    assert.equal(new Set(back.map((r) => r.id)).size, ids.length, 'the chunker returned a row twice')
+  } finally {
+    must(await db.from('records').update({ deleted_at: new Date().toISOString() }).eq('id', rec).select('id'), 'soft delete')
+    // purgeRun re-queries every table afterwards and throws on any residue.
+    await purgeRun(db, owner, [tag], [rec])
+    console.log(`    item 5 population: built, read and purged in ${Date.now() - t0}ms`)
+  }
 })
