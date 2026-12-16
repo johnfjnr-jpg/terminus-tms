@@ -167,13 +167,31 @@ export function newRunTag() {
  * without one. Uses an existing user rather than creating one - creating
  * auth users as a test side effect is a bigger footprint than this suite
  * needs, and users are not cleaned up by teardown.
+ *
+ * PINNED TO THE PROBE ACCOUNT, from session-ref.json (STEADY_2 item 2a, John
+ * 2026-12-15). SUPERSEDED, LEFT VISIBLE: this took `listUsers({ perPage: 1 })`
+ * and owned every fixture by whichever auth user that happened to return
+ * first. That changed over time, so the STEADY_2 Phase 0 census found 22,752
+ * harness records under 8 different accounts, 21,927 of them under 7 that are
+ * not probe accounts, and the STEADY_1 purge (scoped to the probe accounts)
+ * could not see them. "The first listed user" is not an identity.
+ *
+ * The session file is the account the probes sign in as, so fixtures and
+ * probe residue share one owner. The id is confirmed against auth.users
+ * rather than trusted, and a missing file is a refusal, never a fallback.
  */
 export async function resolveOwnerId(db) {
-  const { data, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1 })
-  if (error) throw new Error(`verify-harness: could not list auth users: ${error.message}`)
-  const user = data?.users?.[0]
-  if (!user) throw new Error('verify-harness: no auth user exists to own fixture records')
-  return user.id
+  const ref = join(REPO_ROOT, 'session-ref.json')
+  if (!existsSync(ref)) {
+    throw new Error(`verify-harness: no ${ref}, so there is no probe account to own fixtures. ` +
+      'Sign in as the probe account (scripts/sign-in.js) first. Not falling back to another user.')
+  }
+  const id = JSON.parse(readFileSync(ref, 'utf8'))?.user?.id
+  if (!id) throw new Error(`verify-harness: ${ref} carries no user id`)
+  const { data, error } = await db.auth.admin.getUserById(id)
+  if (error) throw new Error(`verify-harness: could not confirm the probe account: ${error.message}`)
+  if (data?.user?.id !== id) throw new Error('verify-harness: the probe account in session-ref.json is not an auth user')
+  return id
 }
 
 /**
