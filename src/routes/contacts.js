@@ -141,11 +141,17 @@ export default async function contactsRoutes(app) {
     if (!contacts.length) return []
 
     const ids = contacts.map(c => c.id)
-    const { data: revs } = await db
+    // A failed read must not list every contact with empty details
+    // (STEADY_2 item 1, class D).
+    const { data: revs, error: revsErr } = await db
       .from('record_revisions')
       .select('record_id, revision_number, payload')
       .in('record_id', ids)
       .order('revision_number', { ascending: false })
+    if (revsErr) {
+      request.log.error({ err: revsErr }, 'failed to load contact revisions')
+      return reply.code(500).send({ error: revsErr.message })
+    }
 
     // Round 38: the number travels with the payload. The Contacts list card
     // adds notes, which is a prepend of the whole array read from here, so the
@@ -385,13 +391,18 @@ export default async function contactsRoutes(app) {
       return reply.code(404).send({ error: 'not found' })
     }
 
-    const { data: rev } = await db
+    const { data: rev, error: revErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', contact.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    // Not an empty contact with no revision number (STEADY_2 item 1, class D).
+    if (revErr) {
+      request.log.error({ err: revErr }, 'failed to load the contact revision')
+      return reply.code(500).send({ error: revErr.message })
+    }
 
     // R6: the account travels with the record, from the one derivation.
     const accounts = await accountsFor(db, [contact])
@@ -630,12 +641,18 @@ export default async function contactsRoutes(app) {
     }
 
     // The payload the gate reads, the way every other caller reads it.
-    const { data: revRow } = await db
+    const { data: revRow, error: revRowErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', record.id)
       .order('revision_number', { ascending: false })
       .limit(1)
+    // A failed read must not evaluate the gate against an empty payload
+    // (STEADY_2 item 1).
+    if (revRowErr) {
+      request.log.error({ err: revRowErr }, 'failed to read the lead for qualification')
+      return reply.code(500).send({ error: revRowErr.message })
+    }
     const latest = revRow?.[0]
     const { blocking, error: blockingErr } = await computeBlocking(
       db, record, record.status, 'Qualified', latest?.revision_number ?? 1, latest?.payload ?? {})

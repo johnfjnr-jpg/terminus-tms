@@ -130,11 +130,17 @@ export default async function accountsRoutes(app) {
     if (!accounts.length) return []
 
     const ids = accounts.map(a => a.id)
-    const { data: revs } = await db
+    // A failed read must not list every account with empty details
+    // (STEADY_2 item 1, class D).
+    const { data: revs, error: revsErr } = await db
       .from('record_revisions')
       .select('record_id, revision_number, payload')
       .in('record_id', ids)
       .order('revision_number', { ascending: false })
+    if (revsErr) {
+      request.log.error({ err: revsErr }, 'failed to load account revisions')
+      return reply.code(500).send({ error: revsErr.message })
+    }
 
     // Round 38: the number travels with the payload it belongs to. A screen
     // that shows a payload and then writes it back needs to say which revision
@@ -265,13 +271,19 @@ export default async function accountsRoutes(app) {
       return reply.code(404).send({ error: 'not found' })
     }
 
-    const { data: rev } = await db
+    // Every read in this detail answers 500 on failure rather than an account
+    // with empty details or no revision number (STEADY_2 item 1, class D).
+    const { data: rev, error: revErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', account.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (revErr) {
+      request.log.error({ err: revErr }, 'failed to load the account revision')
+      return reply.code(500).send({ error: revErr.message })
+    }
 
     const { data: contacts, error: contactsErr } = await db
       .from('records')
@@ -289,11 +301,15 @@ export default async function accountsRoutes(app) {
     let contactsWithPayload = []
     if (contacts.length) {
       const ids = contacts.map(c => c.id)
-      const { data: revs } = await db
+      const { data: revs, error: revsErr } = await db
         .from('record_revisions')
         .select('record_id, payload')
         .in('record_id', ids)
         .order('revision_number', { ascending: false })
+      if (revsErr) {
+        request.log.error({ err: revsErr }, 'failed to load the account contacts\' revisions')
+        return reply.code(500).send({ error: revsErr.message })
+      }
 
       const latestPayload = {}
       for (const r of revs ?? []) {
@@ -307,15 +323,23 @@ export default async function accountsRoutes(app) {
     // linked-record displays.
     let parent = null
     if (account.parent_account_id) {
-      const { data: parentRec } = await db.from('records').select('id, deleted_at').eq('id', account.parent_account_id).maybeSingle()
+      const { data: parentRec, error: parentRecErr } = await db.from('records').select('id, deleted_at').eq('id', account.parent_account_id).maybeSingle()
+      if (parentRecErr) {
+        request.log.error({ err: parentRecErr }, 'failed to load the parent account')
+        return reply.code(500).send({ error: parentRecErr.message })
+      }
       if (parentRec && !parentRec.deleted_at) {
-        const { data: parentRev } = await db
+        const { data: parentRev, error: parentRevErr } = await db
           .from('record_revisions')
           .select('payload')
           .eq('record_id', parentRec.id)
           .order('revision_number', { ascending: false })
           .limit(1)
           .maybeSingle()
+        if (parentRevErr) {
+          request.log.error({ err: parentRevErr }, 'failed to load the parent account revision')
+          return reply.code(500).send({ error: parentRevErr.message })
+        }
         parent = { id: parentRec.id, name: parentRev?.payload?.name ?? null }
       }
     }

@@ -140,8 +140,19 @@ export default async function recordsRoutes(app) {
         .maybeSingle()
     ])
 
-    if (recordResult.error || !recordResult.data) {
+    // A failed read is a 500 and only a missing row is a 404; and a failed
+    // revision read must not answer `latest_revision: null` (STEADY_2 item 1:
+    // one of the five 404-on-error sites, and class D).
+    if (recordResult.error) {
+      request.log.error({ err: recordResult.error }, 'failed to read the record')
+      return reply.code(500).send({ error: recordResult.error.message })
+    }
+    if (!recordResult.data) {
       return reply.code(404).send({ error: 'not found' })
+    }
+    if (revResult.error) {
+      request.log.error({ err: revResult.error }, 'failed to read the record\'s latest revision')
+      return reply.code(500).send({ error: revResult.error.message })
     }
 
     return { record: recordResult.data, latest_revision: revResult.data }

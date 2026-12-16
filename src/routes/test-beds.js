@@ -148,11 +148,17 @@ export default async function testBedsRoutes(app) {
     if (!beds.length) return []
 
     const ids = beds.map(b => b.id)
-    const { data: revs } = await db
+    // None of the list's reads may fail into empty details, a blank account
+    // or a blank industry (STEADY_2 item 1, class D).
+    const { data: revs, error: revsErr } = await db
       .from('record_revisions')
       .select('record_id, payload')
       .in('record_id', ids)
       .order('revision_number', { ascending: false })
+    if (revsErr) {
+      request.log.error({ err: revsErr }, 'failed to load test bed revisions')
+      return reply.code(500).send({ error: revsErr.message })
+    }
 
     const latestPayload = {}
     for (const rev of revs ?? []) {
@@ -170,6 +176,11 @@ export default async function testBedsRoutes(app) {
         ? db.from('industries').select('id, name').in('id', industryIds)
         : Promise.resolve({ data: [] })
     ])
+    const listLinkErr = accountRevsResult.error ?? industriesResult.error
+    if (listLinkErr) {
+      request.log.error({ err: listLinkErr }, 'failed to load account or industry names for the test bed list')
+      return reply.code(500).send({ error: listLinkErr.message })
+    }
 
     const accountNames = {}
     for (const rev of accountRevsResult.data ?? []) {
@@ -336,8 +347,19 @@ export default async function testBedsRoutes(app) {
         .maybeSingle()
     ])
 
-    if (bedResult.error || !bedResult.data) {
+    // A failed read is a 500 and only a missing row is a 404 (STEADY_2 item 1,
+    // one of the five 404-on-error sites). Every later read in this detail
+    // answers 500 too, rather than a blank name or revision 1 (class D).
+    if (bedResult.error) {
+      request.log.error({ err: bedResult.error }, 'failed to read the test bed')
+      return reply.code(500).send({ error: bedResult.error.message })
+    }
+    if (!bedResult.data) {
       return reply.code(404).send({ error: 'not found' })
+    }
+    if (revResult.error) {
+      request.log.error({ err: revResult.error }, 'failed to read the test bed revision')
+      return reply.code(500).send({ error: revResult.error.message })
     }
 
     const bed = bedResult.data
@@ -351,16 +373,25 @@ export default async function testBedsRoutes(app) {
         : Promise.resolve({ data: null }),
       db.from('record_contacts').select('id, contact_id, role, created_at').eq('record_id', bed.id)
     ])
+    const linkedErr = industryResult.error ?? accountResult.error ?? contactsResult.error
+    if (linkedErr) {
+      request.log.error({ err: linkedErr }, 'failed to read the test bed\'s industry, account or contacts')
+      return reply.code(500).send({ error: linkedErr.message })
+    }
 
     let account = null
     if (accountResult.data) {
-      const { data: acctRev } = await db
+      const { data: acctRev, error: acctRevErr } = await db
         .from('record_revisions')
         .select('payload')
         .eq('record_id', accountResult.data.id)
         .order('revision_number', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (acctRevErr) {
+        request.log.error({ err: acctRevErr }, 'failed to read the test bed\'s account revision')
+        return reply.code(500).send({ error: acctRevErr.message })
+      }
       account = { id: accountResult.data.id, name: acctRev?.payload?.name ?? null }
     }
 
@@ -368,11 +399,15 @@ export default async function testBedsRoutes(app) {
     const contactIds = [...new Set(links.map(l => l.contact_id))]
     let contactNames = {}
     if (contactIds.length) {
-      const { data: contactRevs } = await db
+      const { data: contactRevs, error: contactRevsErr } = await db
         .from('record_revisions')
         .select('record_id, payload')
         .in('record_id', contactIds)
         .order('revision_number', { ascending: false })
+      if (contactRevsErr) {
+        request.log.error({ err: contactRevsErr }, 'failed to read the test bed\'s contact names')
+        return reply.code(500).send({ error: contactRevsErr.message })
+      }
       for (const r of contactRevs ?? []) {
         if (!(r.record_id in contactNames)) contactNames[r.record_id] = r.payload?.name ?? r.payload?.contact_name ?? null
       }
@@ -393,10 +428,14 @@ export default async function testBedsRoutes(app) {
     // Installer is a link rather than a picklist.
     let installer = null
     if (bed.installer_account_id) {
-      const { data: instRev } = await db
+      const { data: instRev, error: instRevErr } = await db
         .from('record_revisions').select('payload')
         .eq('record_id', bed.installer_account_id)
         .order('revision_number', { ascending: false }).limit(1).maybeSingle()
+      if (instRevErr) {
+        request.log.error({ err: instRevErr }, 'failed to read the installer account')
+        return reply.code(500).send({ error: instRevErr.message })
+      }
       installer = {
         id: bed.installer_account_id,
         name: instRev?.payload?.name ?? null,
@@ -694,6 +733,13 @@ export default async function testBedsRoutes(app) {
       .eq('record_type', 'test_bed')
       .is('deleted_at', null)
       .maybeSingle()
+    // A failed read is a 500, checked HERE rather than at the not-found check
+    // further down, because the count lock below can write before that point
+    // (STEADY_2 item 1, one of the five 404-on-error sites).
+    if (recordErr) {
+      request.log.error({ err: recordErr }, 'failed to read the test bed')
+      return reply.code(500).send({ error: recordErr.message })
+    }
 
     // ── The count lock (Round 17 Phase 3) ────────────────────────────────
     //
@@ -808,7 +854,7 @@ export default async function testBedsRoutes(app) {
       }
     }
 
-    if (recordErr || !record) {
+    if (!record) {
       return reply.code(404).send({ error: 'not found' })
     }
 
@@ -1333,13 +1379,19 @@ export default async function testBedsRoutes(app) {
 
     const db = createUserClient(request.jwt)
 
-    const { data: bed } = await db
+    const { data: bed, error: bedErr } = await db
       .from('records')
       // owner_id joins the select for the create-from ownership check below.
       .select('id, owner_id')
       .eq('id', request.params.id)
       .eq('record_type', 'test_bed')
       .maybeSingle()
+    // A failed read must not read as "no bed", and must not skip the ownership
+    // refusal below, which asks only when the bed was found (STEADY_2 item 1).
+    if (bedErr) {
+      request.log.error({ err: bedErr }, 'failed to read the test bed for complete-document')
+      return reply.code(500).send({ error: bedErr.message })
+    }
 
     // ── THE SOURCE MUST BE YOURS. Create-from ownership round, R5 ─────────
     //
@@ -1451,7 +1503,13 @@ export default async function testBedsRoutes(app) {
     // The stored status is reported, not the requested one: with
     // approve:false on a document that is ALREADY approved, nothing is
     // changed and 'draft' would be a lie.
-    const { data: finalDoc } = await db.from('records').select('status').eq('id', docId).maybeSingle()
+    // This read follows writes that have landed, so a failure is logged and
+    // the answer still reports success, naming the requested status as the
+    // route did before the read existed (STEADY_2 item 1, the same position as
+    // ruling 1 on the audit inserts: a 500 here would report a landed write as
+    // failed).
+    const { data: finalDoc, error: finalDocErr } = await db.from('records').select('status').eq('id', docId).maybeSingle()
+    if (finalDocErr) request.log.error({ err: finalDocErr }, 'document written, but its stored status could not be read back')
 
     return reply.code(existing ? 200 : 201).send({
       id: docId, document_type, status: finalDoc?.status ?? status
@@ -2291,23 +2349,32 @@ export default async function testBedsRoutes(app) {
 
     const db = createUserClient(request.jwt)
 
-    const { data: bed } = await db
+    // Error 500, missing row 404, for both reads (STEADY_2 item 1).
+    const { data: bed, error: bedErr } = await db
       .from('records')
       .select('id, account_id')
       .eq('id', request.params.id)
       .eq('record_type', 'test_bed')
       .is('deleted_at', null)
       .maybeSingle()
+    if (bedErr) {
+      request.log.error({ err: bedErr }, 'failed to read the test bed for a buyer contact')
+      return reply.code(500).send({ error: bedErr.message })
+    }
 
     if (!bed) return reply.code(404).send({ error: 'test bed not found' })
 
-    const { data: contact } = await db
+    const { data: contact, error: contactErr } = await db
       .from('records')
       .select('id, parent_record_id')
       .eq('id', contact_id)
       .eq('record_type', 'contact')
       .is('deleted_at', null)
       .maybeSingle()
+    if (contactErr) {
+      request.log.error({ err: contactErr }, 'failed to read the contact for a buyer contact')
+      return reply.code(500).send({ error: contactErr.message })
+    }
 
     if (!contact) return reply.code(404).send({ error: 'contact not found' })
 

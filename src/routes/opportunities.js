@@ -163,8 +163,20 @@ export default async function opportunitiesRoutes(app, opts = {}) {
         .maybeSingle()
     ])
 
-    if (oppResult.error || !oppResult.data) {
+    // A failed read is a 500 and only a missing row is a 404 (STEADY_2 item 1,
+    // one of the five 404-on-error sites). The revision read is checked here
+    // too: unchecked it answered `latest_revision_number: 1`, a wrong write
+    // precondition (Architecture 13).
+    if (oppResult.error) {
+      request.log.error({ err: oppResult.error }, 'failed to read the opportunity')
+      return reply.code(500).send({ error: oppResult.error.message })
+    }
+    if (!oppResult.data) {
       return reply.code(404).send({ error: 'not found' })
+    }
+    if (revResult.error) {
+      request.log.error({ err: revResult.error }, 'failed to read the opportunity revision')
+      return reply.code(500).send({ error: revResult.error.message })
     }
 
     const opp = oppResult.data
@@ -178,19 +190,27 @@ export default async function opportunitiesRoutes(app, opts = {}) {
     // null.
     let account = null
     if (opp.account_id) {
-      const { data: acctRec } = await db
+      const { data: acctRec, error: acctRecErr } = await db
         .from('records')
         .select('id, deleted_at')
         .eq('id', opp.account_id)
         .maybeSingle()
+      if (acctRecErr) {
+        request.log.error({ err: acctRecErr }, 'failed to read the opportunity\'s account')
+        return reply.code(500).send({ error: acctRecErr.message })
+      }
       if (acctRec && !acctRec.deleted_at) {
-        const { data: acctRev } = await db
+        const { data: acctRev, error: acctRevErr } = await db
           .from('record_revisions')
           .select('payload')
           .eq('record_id', acctRec.id)
           .order('revision_number', { ascending: false })
           .limit(1)
           .maybeSingle()
+        if (acctRevErr) {
+          request.log.error({ err: acctRevErr }, 'failed to read the opportunity\'s account revision')
+          return reply.code(500).send({ error: acctRevErr.message })
+        }
         // Round 34 Phase 5: the account's SHIPPING address travels with the
         // name, and it costs nothing: this handler already reads the account's
         // latest revision payload to get the name.
@@ -251,11 +271,15 @@ export default async function opportunitiesRoutes(app, opts = {}) {
     const buyerContactIds = [...new Set(links.map(l => l.contact_id))]
     let buyerContactNames = {}
     if (buyerContactIds.length) {
-      const { data: buyerContactRevs } = await db
+      const { data: buyerContactRevs, error: buyerContactRevsErr } = await db
         .from('record_revisions')
         .select('record_id, payload')
         .in('record_id', buyerContactIds)
         .order('revision_number', { ascending: false })
+      if (buyerContactRevsErr) {
+        request.log.error({ err: buyerContactRevsErr }, 'failed to read linked contacts\' names')
+        return reply.code(500).send({ error: buyerContactRevsErr.message })
+      }
       for (const r of buyerContactRevs ?? []) {
         if (!(r.record_id in buyerContactNames)) buyerContactNames[r.record_id] = r.payload?.name ?? null
       }
@@ -384,7 +408,12 @@ export default async function opportunitiesRoutes(app, opts = {}) {
       db.from('deal_sheet_versions')
         .select('id, kind, status, major, minor, revision_number, inputs')
         .eq('record_id', request.params.id),
-      currentRates(db).catch(() => null),
+      // Caught to a marker rather than to null, and checked below: the detail
+      // fails with a 500 when the catalog cannot be read (STEADY_2 item 1,
+      // John's ruling). Swallowed to null, the headline computed with no
+      // catalog and nothing said so. The LIST route keeps its fallback, whose
+      // reason is written at its own site.
+      currentRates(db).catch((err) => ({ readFailed: err })),
       readTermParams(db),
       /* P6: the LATEST version only, and its inputs. The row above stays light
          because `issuedMajor` needs three columns across every version; this
@@ -411,6 +440,18 @@ export default async function opportunitiesRoutes(app, opts = {}) {
     if (verErr) {
       request.log.error({ err: verErr }, 'failed to read versions for the headline')
       return reply.code(500).send({ error: verErr.message })
+    }
+    if (catalogResult?.readFailed) {
+      request.log.error({ err: catalogResult.readFailed }, 'failed to read the cost catalog for the headline')
+      return reply.code(500).send({ error: catalogResult.readFailed.message })
+    }
+    // Each slot is checked by name: none may read as "no version", "no
+    // approvals" or "no tracks" (STEADY_2 item 1, class D). Named rather than
+    // looped, so the unchecked-result guard can see each one is read.
+    const detailSlotErr = latestVer.error ?? approvalsRes.error ?? requestsRes.error ?? vRulesRes.error
+    if (detailSlotErr) {
+      request.log.error({ err: detailSlotErr }, 'failed to read versions, approvals or rules for the detail view')
+      return reply.code(500).send({ error: detailSlotErr.message })
     }
     const headlinePayload = revResult.data?.payload ?? {}
     const det = opp.opportunity_details ?? {}
@@ -1205,6 +1246,18 @@ export default async function opportunitiesRoutes(app, opts = {}) {
         .maybeSingle(),
     ])
 
+    // A failed read is a 500 and only a missing row is a 404 (STEADY_2 item 1,
+    // one of the five 404-on-error sites). The details read is checked too: a
+    // failure there read as "no stored date", so every move looked like a
+    // first recording and asked for no reason.
+    if (revRowResult.error) {
+      request.log.error({ err: revRowResult.error }, 'failed to read the opportunity for the close date move')
+      return reply.code(500).send({ error: revRowResult.error.message })
+    }
+    if (oppDetailsResult.error) {
+      request.log.error({ err: oppDetailsResult.error }, 'failed to read the stored close date')
+      return reply.code(500).send({ error: oppDetailsResult.error.message })
+    }
     if (!revRowResult.data) {
       return reply.code(404).send({ error: 'not found' })
     }
