@@ -509,8 +509,14 @@ export default async function transitionRequestRoutes(app) {
       // message: a sentence is not a status, and matching on it would break the
       // first time the function's wording changed.
       if (rpcErr.code === 'PT409') {
-        const { data: now } = await db.from('transition_requests')
+        // This read only chooses the WORDING of a refusal the database has
+        // already made, so a failed read is logged and the function's own
+        // message is sent: still a 409, and still true (STEADY_2 item 1). A
+        // 500 here would report the decide as a server fault when it was a
+        // refusal.
+        const { data: now, error: nowErr } = await db.from('transition_requests')
           .select('status').eq('id', req.id).maybeSingle()
+        if (nowErr) request.log.error({ err: nowErr }, 'failed to read the request status to word a refusal')
         const decided = now?.status === 'approved' || now?.status === 'rejected'
         return reply.code(409).send({
           error: decided
@@ -600,12 +606,22 @@ export default async function transitionRequestRoutes(app) {
     // to find out.
     const out = []
     for (const req of data ?? []) {
-      const { data: rules } = await db.from('stage_gate_rules')
+      // None of these reads may fail into "nothing required" or "nobody has
+      // decided" (STEADY_2 item 1, class C).
+      const { data: rules, error: rulesErr } = await db.from('stage_gate_rules')
         .select('requirement_type, requirement_detail')
         .eq('record_type', req.record_type)
         .eq('from_stage', req.from_stage).eq('to_stage', req.to_stage)
-      const { data: decisions } = await db.from('approvals')
+      if (rulesErr) {
+        request.log.error({ err: rulesErr }, 'failed to read gate rules for the request queue')
+        return reply.code(500).send({ error: rulesErr.message })
+      }
+      const { data: decisions, error: decisionsErr } = await db.from('approvals')
         .select('track, decision, approver_id, decided_at').eq('request_id', req.id)
+      if (decisionsErr) {
+        request.log.error({ err: decisionsErr }, 'failed to read decisions for the request queue')
+        return reply.code(500).send({ error: decisionsErr.message })
+      }
       const required = requiredTracks(rules)
       // Only OPEN requests carry a criteria state: a closed one is history, and
       // re-evaluating the gate against a record that has since moved would print
@@ -617,8 +633,12 @@ export default async function transitionRequestRoutes(app) {
       // shape. The queue has no decide controls by design, and giving it a
       // different payload from the record is how one of them ends up with a
       // control the other says is not allowed.
-      const { data: qApprovers } = await db.from('track_approvers')
+      const { data: qApprovers, error: qApproversErr } = await db.from('track_approvers')
         .select('track, user_id, record_id').eq('record_type', req.record_type)
+      if (qApproversErr) {
+        request.log.error({ err: qApproversErr }, 'failed to read approvers for the request queue')
+        return reply.code(500).send({ error: qApproversErr.message })
+      }
       const qMayDecide = required.filter((t) =>
         mayDecide(req, request.user.id, qApprovers ?? [], t, req.record_id).allowed)
       out.push({ ...req, required, decisions: decisions ?? [], may_decide: qMayDecide,
@@ -637,12 +657,22 @@ export default async function transitionRequestRoutes(app) {
 
     const out = []
     for (const req of data ?? []) {
-      const { data: rules } = await db.from('stage_gate_rules')
+      // None of these reads may fail into "nothing required" or "nobody has
+      // decided" (STEADY_2 item 1, class C).
+      const { data: rules, error: rulesErr } = await db.from('stage_gate_rules')
         .select('requirement_type, requirement_detail')
         .eq('record_type', req.record_type)
         .eq('from_stage', req.from_stage).eq('to_stage', req.to_stage)
-      const { data: decisions } = await db.from('approvals')
+      if (rulesErr) {
+        request.log.error({ err: rulesErr }, 'failed to read gate rules for the record\'s requests')
+        return reply.code(500).send({ error: rulesErr.message })
+      }
+      const { data: decisions, error: decisionsErr } = await db.from('approvals')
         .select('track, decision, approver_id, decided_at, comment').eq('request_id', req.id)
+      if (decisionsErr) {
+        request.log.error({ err: decisionsErr }, 'failed to read decisions for the record\'s requests')
+        return reply.code(500).send({ error: decisionsErr.message })
+      }
       // ── A PRICING APPROVAL COLLECTS THE VERSION-SCOPED TRACKS ────────────
       //
       // `requiredTracks` excludes version-scoped rules, because a transition
@@ -669,8 +699,12 @@ export default async function transitionRequestRoutes(app) {
       // A local of that name shadowed it and would have called null.
       let versionLabelText = null
       if (req.frozen_version_id) {
-        const { data: v } = await db.from('deal_sheet_versions')
+        const { data: v, error: vErr } = await db.from('deal_sheet_versions')
           .select('major, minor').eq('id', req.frozen_version_id).maybeSingle()
+        if (vErr) {
+          request.log.error({ err: vErr }, 'failed to read the version a request is held against')
+          return reply.code(500).send({ error: vErr.message })
+        }
         if (v) versionLabelText = versionLabel(v)
       }
       // ── WHO MAY DECIDE, ANSWERED HERE. Round 41 walk item B ──────────────
@@ -688,8 +722,12 @@ export default async function transitionRequestRoutes(app) {
       // mayDecide is the SAME function the decide route calls, so a track the
       // screen offers is a track the route will accept, and a track it hides is
       // one the route would have refused.
-      const { data: approvers } = await db.from('track_approvers')
+      const { data: approvers, error: approversErr } = await db.from('track_approvers')
         .select('track, user_id, record_id').eq('record_type', req.record_type)
+      if (approversErr) {
+        request.log.error({ err: approversErr }, 'failed to read approvers for the record\'s requests')
+        return reply.code(500).send({ error: approversErr.message })
+      }
       const mayDecideTracks = required.filter((t) =>
         mayDecide(req, request.user.id, approvers ?? [], t, req.record_id).allowed)
       out.push({ ...req, required, version_label: versionLabelText,

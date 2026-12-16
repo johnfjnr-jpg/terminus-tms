@@ -1033,32 +1033,46 @@ export default async function testBedsRoutes(app) {
   app.get('/test-beds/:id/document-requirements', async (request, reply) => {
     const db = createUserClient(request.jwt)
 
-    const { data: bed } = await db
+    // Every read below fails into a 500, never into "nothing required"
+    // (STEADY_2 item 1, class C).
+    const { data: bed, error: bedErr } = await db
       .from('records')
       .select('id, status')
       .eq('id', request.params.id)
       .eq('record_type', 'test_bed')
       .is('deleted_at', null)
       .maybeSingle()
+    if (bedErr) {
+      request.log.error({ err: bedErr }, 'failed to read the test bed for document-requirements')
+      return reply.code(500).send({ error: bedErr.message })
+    }
 
     if (!bed) return reply.code(404).send({ error: 'not found' })
 
     const targetStage = request.query?.stage || bed.status
 
-    const { data: referenceDocs } = await db
+    const { data: referenceDocs, error: referenceDocsErr } = await db
       .from('stage_reference_docs')
       .select('document_name')
       .eq('record_type', 'test_bed')
       .eq('stage_name', targetStage)
+    if (referenceDocsErr) {
+      request.log.error({ err: referenceDocsErr }, 'failed to read reference documents for document-requirements')
+      return reply.code(500).send({ error: referenceDocsErr.message })
+    }
 
     const reference_docs = (referenceDocs ?? []).map(d => ({ document_name: d.document_name }))
 
-    const { data: stages } = await db
+    const { data: stages, error: stagesErr } = await db
       .from('stage_definitions')
       .select('stage_name, sort_order, phase')
       .eq('record_type', 'test_bed')
       .is('variant', null)
       .order('sort_order', { ascending: true })
+    if (stagesErr) {
+      request.log.error({ err: stagesErr }, 'failed to read stages for document-requirements')
+      return reply.code(500).send({ error: stagesErr.message })
+    }
 
     const stageList = stages ?? []
     const currentIdx = stageList.findIndex(s => s.stage_name === targetStage)
@@ -1066,7 +1080,7 @@ export default async function testBedsRoutes(app) {
 
     if (!nextStage) return { reference_docs, completable_documents: [] }
 
-    let { data: rules } = await db
+    let { data: rules, error: rulesErr } = await db
       .from('stage_gate_rules')
       .select('requirement_detail')
       .eq('record_type', 'test_bed')
@@ -1074,6 +1088,10 @@ export default async function testBedsRoutes(app) {
       .eq('from_stage', targetStage)
       .eq('to_stage', nextStage)
       .eq('requirement_type', 'document_status')
+    if (rulesErr) {
+      request.log.error({ err: rulesErr }, 'failed to read gate rules for document-requirements')
+      return reply.code(500).send({ error: rulesErr.message })
+    }
 
     // Fallback: when there are no direct gate rules but the stage belongs to a
     // phase (e.g. Site Assessment, PaTBA), show the phase-exit gate documents so
@@ -1087,7 +1105,7 @@ export default async function testBedsRoutes(app) {
         const afterPhaseStage = stageList[lastPhaseIdx + 1]?.stage_name
 
         if (lastPhaseStage && afterPhaseStage) {
-          const { data: phaseExitRules } = await db
+          const { data: phaseExitRules, error: phaseExitErr } = await db
             .from('stage_gate_rules')
             .select('requirement_detail')
             .eq('record_type', 'test_bed')
@@ -1095,6 +1113,10 @@ export default async function testBedsRoutes(app) {
             .eq('from_stage', lastPhaseStage.stage_name)
             .eq('to_stage', afterPhaseStage)
             .eq('requirement_type', 'document_status')
+          if (phaseExitErr) {
+            request.log.error({ err: phaseExitErr }, 'failed to read phase-exit rules for document-requirements')
+            return reply.code(500).send({ error: phaseExitErr.message })
+          }
           rules = phaseExitRules
         }
       }
@@ -1132,10 +1154,14 @@ export default async function testBedsRoutes(app) {
     const docIds = Object.values(docMap).map(d => d.id).filter(Boolean)
     const locationMap = {}
     if (docIds.length) {
-      const { data: details } = await db
+      const { data: details, error: detailsErr } = await db
         .from('document_details')
         .select('record_id, document_location')
         .in('record_id', docIds)
+      if (detailsErr) {
+        request.log.error({ err: detailsErr }, 'failed to read document locations for document-requirements')
+        return reply.code(500).send({ error: detailsErr.message })
+      }
       for (const det of details ?? []) {
         locationMap[det.record_id] = det.document_location
       }
