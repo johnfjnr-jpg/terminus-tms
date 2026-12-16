@@ -151,13 +151,18 @@ export async function probeAccounts(db, sessionUserId) {
 // ── The enumeration and the keep set, moved here unchanged from the dry run
 // of 2850b50 so both scripts read one definition. `say` receives the same
 // progress lines the dry run printed.
-export async function enumerate(db, { P, cutoff, say = () => {} }) {
+//
+// `scope` (STEADY_2 item 2d) replaces the in-scope test for a different
+// population: the harness dry run scopes by record_type and age and never by
+// owner. Omitted, it is the probe-account test below, unchanged, so the
+// STEADY_1 scripts read exactly what they read before.
+export async function enumerate(db, { P, cutoff, say = () => {}, scope = null }) {
   const recs = await walk(db, 'records', 'id, owner_id, deleted_at, record_type, parent_record_id, account_id, parent_account_id, installer_account_id')
   const total = await count(db.from('records').select('id', { count: 'exact', head: true }), 'records count')
   if (recs.length !== total) stopWith(`S1: walked ${recs.length} records, the table holds ${total}`)
   say(`S1 records walked ${recs.length} = exact count ${total}`)
   const byId = new Map(recs.map((r) => [r.id, r]))
-  const inScope = (r) => r && P.has(r.owner_id) && r.deleted_at !== null && r.deleted_at < cutoff
+  const inScope = scope ?? ((r) => r && P.has(r.owner_id) && r.deleted_at !== null && r.deleted_at < cutoff)
   const S0 = new Set(recs.filter(inScope).map((r) => r.id))
 
   const links = await walk(db, 'record_contacts', 'id, record_id, contact_id')
