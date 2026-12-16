@@ -129,18 +129,19 @@ for (const [name, code] of Object.entries(RAISES)) {
 // not per line, because the fixes shift every line below them. When the fixes
 // land, this object and the test that reads it are removed and the strict
 // assertion below is the only one.
+// 95 at the red run; 79 after classes A and B.
 const KNOWN_UNFIXED = {
   'src/lib/score-entry.js': 1,
   'src/routes/accounts.js': 6,
   'src/routes/approvals.js': 1,
-  'src/routes/contacts.js': 10,
-  'src/routes/deal-sheet-versions.js': 4,
-  'src/routes/deals.js': 2,
+  'src/routes/contacts.js': 6,
+  'src/routes/deal-sheet-versions.js': 3,
+  'src/routes/deals.js': 1,
   'src/routes/leads.js': 1,
-  'src/routes/opportunities.js': 20,
+  'src/routes/opportunities.js': 14,
   'src/routes/records.js': 5,
-  'src/routes/test-beds.js': 31,
-  'src/routes/transition-requests.js': 12,
+  'src/routes/test-beds.js': 28,
+  'src/routes/transition-requests.js': 11,
   'src/routes/transitions.js': 2,
 }
 

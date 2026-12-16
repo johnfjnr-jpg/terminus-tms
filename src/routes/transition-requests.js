@@ -144,9 +144,17 @@ export default async function transitionRequestRoutes(app) {
     // Only one open transition request, and the index says so too. Checked here
     // so the answer is a sentence rather than a 23505.
     if (kind === 'transition') {
-      const { data: open } = await db.from('transition_requests')
+      const { data: open, error: openErr } = await db.from('transition_requests')
         .select('id, to_stage').eq('record_id', record.id)
         .match(OPEN_TRANSITION).maybeSingle()
+      // A failed read must not open the check. The index
+      // transition_requests_one_open still refuses a second open request on
+      // its own (mapped to 409 below); this keeps the specific sentence
+      // (STEADY_2 item 1, class B).
+      if (openErr) {
+        request.log.error({ err: openErr }, 'failed to read the open transition request')
+        return reply.code(500).send({ error: openErr.message })
+      }
       if (open) {
         return reply.code(409).send({
           error: `A request to move this record to ${open.to_stage} is already open. `

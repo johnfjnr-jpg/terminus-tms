@@ -1485,12 +1485,16 @@ export default async function testBedsRoutes(app) {
 
     if (bedErr || !bed) return reply.code(404).send({ error: 'test bed not found' })
 
-    const { data: criteria } = await db
+    const { data: criteria, error: criteriaErr } = await db
       .from('conversion_criteria')
       .select('condition')
       .eq('from_record_type', 'test_bed')
       .eq('to_record_type', 'opportunity')
       .maybeSingle()
+    if (criteriaErr) {
+      request.log.error({ err: criteriaErr }, 'failed to read the conversion criteria')
+      return reply.code(500).send({ error: criteriaErr.message })
+    }
 
     if (!criteria) {
       return reply.code(422).send({ error: 'test_bed -> opportunity is not a defined conversion' })
@@ -1516,23 +1520,33 @@ export default async function testBedsRoutes(app) {
     // conversion went through unblocked.
     const maxConversions = criteria.condition?.max_conversions ?? null
 
-    const { data: bedRev } = await db
+    // Neither read may fail into an empty value: the new Opportunity would be
+    // built from `{}` with no stage probability (STEADY_2 item 1, class A).
+    const { data: bedRev, error: bedRevErr } = await db
       .from('record_revisions')
       .select('payload')
       .eq('record_id', bed.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (bedRevErr) {
+      request.log.error({ err: bedRevErr }, 'failed to read the test bed for conversion')
+      return reply.code(500).send({ error: bedRevErr.message })
+    }
 
     const bedPayload = bedRev?.payload ?? {}
 
-    const { data: probDefault } = await db
+    const { data: probDefault, error: probErr } = await db
       .from('stage_probability_defaults')
       .select('default_probability_pct')
       .eq('record_type', 'opportunity')
       .is('variant', null)
       .eq('stage', 'Qualification')
       .maybeSingle()
+    if (probErr) {
+      request.log.error({ err: probErr }, 'failed to read the stage probability default')
+      return reply.code(500).send({ error: probErr.message })
+    }
 
     // ── DEFAULTS AT CREATION, THE SECOND PATH. Round 41 item 1 ────────────
     //

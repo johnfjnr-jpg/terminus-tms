@@ -79,9 +79,12 @@ export default async function dealSheetVersionsRoutes(app) {
       const latest = revisions[0]
       const payload = latest.payload ?? {}
 
-      const { data: details } = await db
+      const { data: details, error: detailsErr } = await db
         .from('opportunity_details').select('test_bed_cost')
         .eq('record_id', record.id).maybeSingle()
+      // A failed read must not price the version at a test bed cost of 0
+      // (STEADY_2 item 1, class A).
+      if (detailsErr) return { status: 500, error: detailsErr.message }
 
       let catalog
       try { catalog = await currentRates(db) } catch (err) {

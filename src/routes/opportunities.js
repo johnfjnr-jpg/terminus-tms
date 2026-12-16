@@ -37,7 +37,12 @@ async function currentRates(db) {
   return catalogToRates(resolveCurrentBatches(data ?? [], asOf))
 }
 
-export default async function opportunitiesRoutes(app) {
+// `dbFor` (plugin option) is the caller's client factory for PATCH
+// /opportunities/:id. It defaults to createUserClient and exists so
+// scripts/tests/opportunity-patch-read-failure.test.mjs can drive the real
+// route over HTTP against a database whose before-read fails (STEADY_2 item 1).
+export default async function opportunitiesRoutes(app, opts = {}) {
+  const dbFor = opts.dbFor ?? createUserClient
   // GET /api/opportunities
   app.get('/opportunities', async (request, reply) => {
     const db = createUserClient(request.jwt)
@@ -919,7 +924,7 @@ export default async function opportunitiesRoutes(app) {
       return reply.code(400).send({ error: 'fxContingency must be a non-negative number with at most 2 decimal places' })
     }
 
-    const db = createUserClient(request.jwt)
+    const db = dbFor(request.jwt)
 
     // TIDY_1 CR1 (John 2026-11-26): only a country from the list can be
     // saved, on either Country key. Asked only when the write carries one, so
@@ -1094,10 +1099,17 @@ export default async function opportunitiesRoutes(app) {
     // a structure change and never by switching factoring on.
     let payloadToWrite = payload
     if ('structure' in payload || 'factoring' in payload) {
-      const { data: currentRev } = await db
+      const { data: currentRev, error: currentRevErr } = await db
         .from('record_revisions').select('payload')
         .eq('record_id', record.id).order('revision_number', { ascending: false })
         .limit(1).maybeSingle()
+      // A failed read must not become `before = {}`, which seeds a default
+      // over every conditional field the stored payload already holds
+      // (STEADY_2 item 1, class A). Nothing has been written yet.
+      if (currentRevErr) {
+        request.log.error({ err: currentRevErr }, 'failed to read the current revision before the save')
+        return reply.code(500).send({ error: currentRevErr.message })
+      }
       const before = currentRev?.payload ?? {}
       const seeded = defaultsForConditionalFields(before, { ...before, ...payload }, await readSystemDefaults(db))
       if (Object.keys(seeded).length) payloadToWrite = { ...payload, ...seeded }
@@ -1355,15 +1367,23 @@ export default async function opportunitiesRoutes(app) {
     // which is the same class of fault as the override being erased by one.
     let restoredDefault = null
     if (clearing) {
-      const { data: record } = await db
+      const { data: record, error: recordErr } = await db
         .from('records').select('status, variant').eq('id', request.params.id).maybeSingle()
+      if (recordErr) {
+        request.log.error({ err: recordErr }, 'failed to read the record to restore its stage default')
+        return reply.code(500).send({ error: recordErr.message })
+      }
       if (record) {
         let q = db.from('stage_probability_defaults')
           .select('default_probability_pct')
           .eq('record_type', 'opportunity')
           .eq('stage', record.status)
         q = record.variant ? q.eq('variant', record.variant) : q.is('variant', null)
-        const { data: def } = await q.maybeSingle()
+        const { data: def, error: defErr } = await q.maybeSingle()
+        if (defErr) {
+          request.log.error({ err: defErr }, 'failed to read the stage probability default')
+          return reply.code(500).send({ error: defErr.message })
+        }
         restoredDefault = def?.default_probability_pct ?? null
       }
     }
@@ -1671,6 +1691,21 @@ export default async function opportunitiesRoutes(app) {
       return reply.code(422).send({ error: "Contact is not linked to this Opportunity's Account" })
     }
 
+    // The default stance is read BEFORE the link is written, so a failed read
+    // answers 500 with nothing written, rather than after it, where it could
+    // only be logged and the opening stance was silently not set (STEADY_2
+    // item 1, class A).
+    let openingStanceId = stance_id
+    if (!openingStanceId) {
+      const { data: unknown, error: unknownErr } = await db
+        .from('contact_stances').select('id').eq('label', 'Unknown').maybeSingle()
+      if (unknownErr) {
+        request.log.error({ err: unknownErr }, 'failed to read the default contact stance')
+        return reply.code(500).send({ error: unknownErr.message })
+      }
+      openingStanceId = unknown?.id ?? null
+    }
+
     const { data: inserted, error: insertErr } = await db
       .from('record_contacts')
       .insert({
@@ -1705,13 +1740,8 @@ export default async function opportunitiesRoutes(app) {
     // Every link starts with a stance, and the default is Unknown, chosen by
     // the business. A person just linked is someone not yet placed, and
     // recording that honestly is worth more than a Neutral that cannot be
-    // told apart from a real judgement.
-    let openingStanceId = stance_id
-    if (!openingStanceId) {
-      const { data: unknown } = await db
-        .from('contact_stances').select('id').eq('label', 'Unknown').maybeSingle()
-      openingStanceId = unknown?.id ?? null
-    }
+    // told apart from a real judgement. The default is read above, before the
+    // link is written.
     if (openingStanceId) {
       const { error: stanceErr } = await db.from('record_contact_stances').insert({
         record_contact_id: linkId, stance_id: openingStanceId,
@@ -1873,13 +1903,18 @@ export default async function opportunitiesRoutes(app) {
     // A terminal stage cannot be left, and that includes being lost from
     // one. transitions.js refuses this for the generic path; refusing it
     // here keeps the two paths agreeing rather than leaving this one open.
-    const { data: stageRow } = await db
+    const { data: stageRow, error: stageErr } = await db
       .from('stage_definitions')
       .select('is_terminal')
       .eq('record_type', 'opportunity')
       .is('variant', null)
       .eq('stage_name', record.status)
       .maybeSingle()
+    // A failed read must not OPEN the refusal below (STEADY_2 item 1, class B).
+    if (stageErr) {
+      request.log.error({ err: stageErr }, 'failed to read the stage for close-lost')
+      return reply.code(500).send({ error: stageErr.message })
+    }
 
     if (stageRow?.is_terminal) {
       return reply.code(400).send({ error: `${record.status} is a terminal stage and cannot be left` })
@@ -1888,13 +1923,17 @@ export default async function opportunitiesRoutes(app) {
     const lostAt = new Date().toISOString()
 
     // The configured default for Closed Lost, read rather than hardcoded.
-    const { data: probDefault } = await db
+    const { data: probDefault, error: probErr } = await db
       .from('stage_probability_defaults')
       .select('default_probability_pct')
       .eq('record_type', 'opportunity')
       .is('variant', null)
       .eq('stage', 'Closed Lost')
       .maybeSingle()
+    if (probErr) {
+      request.log.error({ err: probErr }, 'failed to read the Closed Lost probability default')
+      return reply.code(500).send({ error: probErr.message })
+    }
 
     // The override is CLEARED here, and this is a deliberate exception to
     // Round 20's rule that an override survives a stage change. That rule
