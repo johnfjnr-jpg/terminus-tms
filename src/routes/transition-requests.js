@@ -392,7 +392,7 @@ export default async function transitionRequestRoutes(app) {
     // function decided it, and a second opinion about whether the record moved
     // is Verification 20 in the one place it would be least visible.
     const executed = created.status === 'approved'
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id, record_type: record.record_type,
       action: kind === 'review' ? 'review_requested'
         : executed ? 'transitioned_no_approval_required' : 'transition_requested',
@@ -403,6 +403,7 @@ export default async function transitionRequestRoutes(app) {
         ...(executed ? { executed_on_raise: true, reason: created.close_reason } : {}),
       },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send(created)
   })
@@ -539,7 +540,7 @@ export default async function transitionRequestRoutes(app) {
       return reply.code(500).send({ error: rpcErr.message })
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: req.record_id, record_type: req.record_type,
       action: outcome.transitioned ? 'transition_executed' : 'request_decision',
       actor_id: request.user.id,
@@ -549,6 +550,7 @@ export default async function transitionRequestRoutes(app) {
         ...(decision === 'rejected' ? { reason } : {}),
       },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send(outcome)
   })
@@ -582,11 +584,12 @@ export default async function transitionRequestRoutes(app) {
     }).eq('id', req.id).select().single()
     if (updErr) return reply.code(500).send({ error: updErr.message })
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: req.record_id, record_type: req.record_type,
       action: 'request_withdrawn', actor_id: request.user.id,
       detail: { request_id: req.id, to_stage: req.to_stage, reason },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send(updated)
   })

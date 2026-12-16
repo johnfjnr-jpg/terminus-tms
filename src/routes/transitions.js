@@ -311,6 +311,16 @@ export async function computeBlocking(db, record, from_stage, to_stage, currentR
         .eq('track', track)
         .eq('decision', 'approved')
 
+      // Round 7 step 3.0: an unchecked error here is indistinguishable
+      // from "no approval exists", which this branch would read as
+      // "requirement unmet" and block on. Fails closed, but silently and
+      // non-deterministically - it is what made the gate suite flake.
+      //
+      // MOVED ABOVE the first use of `candidates` (STEADY_2 item 1, John's
+      // ruling 2 of 2026-12-15). It sat one statement below it: harmless while
+      // nothing between them writes, and the ordering the guard forbids.
+      if (approvalErr) return { error: approvalErr }
+
       // A workflow type's answer does not depend on the candidate rows at all,
       // so it is asked once rather than once per row: `some` over an empty list
       // is false, and an opportunity with no pre-workflow approvals would have
@@ -338,11 +348,6 @@ export async function computeBlocking(db, record, from_stage, to_stage, currentR
         : (candidates ?? []).some(
           a => approvalSatisfiesRule(a, rule, { from_stage, currentRevision, versionApproval }))
 
-      // Round 7 step 3.0: an unchecked error here is indistinguishable
-      // from "no approval exists", which this branch would read as
-      // "requirement unmet" and block on. Fails closed, but silently and
-      // non-deterministically - it is what made the gate suite flake.
-      if (approvalErr) return { error: approvalErr }
 
       requirements.push({
         requirement_type: 'approval_obtained',
@@ -1014,7 +1019,7 @@ export default async function transitionsRoutes(app) {
       return sendRefusal(reply)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: record.record_type,
       action: 'transition',
@@ -1028,6 +1033,7 @@ export default async function transitionsRoutes(app) {
         ? { from: from_stage, to: to_stage, revision: currentRevision, direction: 'backward', regression: true, gated: false }
         : { from: from_stage, to: to_stage, revision: currentRevision }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // ── PROBABILITY IS RE-DERIVED BY A TRIGGER, NOT HERE ──────────────────
     //

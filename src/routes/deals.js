@@ -332,7 +332,7 @@ export default async function dealsRoutes(app) {
       return sendWriteError(reply, revErr);
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: opportunityId,
       record_type: 'opportunity',
       action: 'deal_submitted',
@@ -343,6 +343,7 @@ export default async function dealsRoutes(app) {
         achievedMargin: serverResult.achievedMargin,
       },
     });
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written');
 
     return reply.send({
       ...serverResult,

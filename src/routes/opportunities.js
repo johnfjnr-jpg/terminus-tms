@@ -1347,7 +1347,7 @@ export default async function opportunitiesRoutes(app, opts = {}) {
       return sendRefusal(reply)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: request.params.id,
       record_type: 'opportunity',
       // The action names what happened. `close_date_moved from "not set"` is
@@ -1359,6 +1359,7 @@ export default async function opportunitiesRoutes(app, opts = {}) {
         ? { from: oldDate, to: date.trim(), reason: given }
         : { to: date.trim() },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // Round 17A Phase 1: the number and the merged payload now come back from
     // the write itself rather than from figures computed before it, which is
@@ -1471,7 +1472,7 @@ export default async function opportunitiesRoutes(app, opts = {}) {
       return sendRefusal(reply)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: request.params.id,
       record_type: 'opportunity',
       action: clearing ? 'probability_override_cleared' : 'probability_override_set',
@@ -1483,6 +1484,7 @@ export default async function opportunitiesRoutes(app, opts = {}) {
         reason: reason.trim(),
       },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send({
       probability_override_pct: clearing ? null : probability_pct,
@@ -1572,13 +1574,14 @@ export default async function opportunitiesRoutes(app, opts = {}) {
       return sendWriteError(reply, revErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'opportunity',
       action: 'assessment_reviewed',
       actor_id: request.user.id,
       detail: { stage: entry.stage },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // The new revision, for the same reason the score route returns it: this
     // write moves the record and a client that cannot learn the new number
@@ -2033,7 +2036,7 @@ export default async function opportunitiesRoutes(app, opts = {}) {
       return sendRefusal(reply)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: request.params.id,
       record_type: 'opportunity',
       action: 'closed_lost',
@@ -2046,6 +2049,7 @@ export default async function opportunitiesRoutes(app, opts = {}) {
         ...(note?.trim() ? { note: note.trim() } : {}),
       },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send({
       record_id: request.params.id,

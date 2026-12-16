@@ -222,11 +222,12 @@ export default async function dealSheetVersionsRoutes(app) {
       request.log.error({ err: insErr }, 'failed to save term quote version')
       return sendWriteError(reply, insErr)
     }
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id, record_type: 'opportunity',
       action: 'deal_sheet_version_saved', actor_id: request.user.id,
       detail: { version_id: created.id, label: versionLabel(created), revision_number: created.revision_number, kind: 'term_quote' },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
     return reply.code(201).send(created)
   }
 
@@ -657,11 +658,12 @@ export default async function dealSheetVersionsRoutes(app) {
     // value with the record's revision, which is a gate-engine change and its
     // own decision. Named here rather than left as a gap somebody rediscovers.
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: request.params.id, record_type: 'opportunity',
       action: 'deal_sheet_version_saved', actor_id: request.user.id,
       detail: { version_id: created.id, label: versionLabel(created), revision_number: created.revision_number },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send(created)
   })
@@ -898,7 +900,7 @@ export default async function dealSheetVersionsRoutes(app) {
       request.log.error({ err: markErr }, 'version issued but proposalIssued not recorded')
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: version.record_id, record_type: 'opportunity',
       action: 'deal_sheet_version_issued', actor_id: request.user.id,
       // The audit says what was actually written, not what the old rule would
@@ -906,6 +908,7 @@ export default async function dealSheetVersionsRoutes(app) {
       // derivation in a third place and would have recorded V1 for every issue.
       detail: { version_id: version.id, from: versionLabel(version), to: versionLabel({ major: highestIssued + 1, minor: 0 }) },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // ── THE ROW IS A VERSION, AND THE RECORD ALSO MOVED. T4 ───────────────
     //

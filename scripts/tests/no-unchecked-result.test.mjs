@@ -118,46 +118,16 @@ for (const [name, code] of Object.entries(RAISES)) {
   })
 }
 
-// ── TRANSITIONAL, AND IT IS DELETED BY THE FIXES (STEADY_2 item 1) ────────
+// ── STRICT, AT ZERO (STEADY_2 item 1) ──────────────────────────────────────
 //
-// The guard went RED first with no list at all: 95 results in src/ (the 64
-// read sites of the Phase 0 census, counted one per Promise.all slot, plus 26
-// discarded audit_log inserts and one data-before-error ordering). A red pure
-// suite cannot be committed, so the guard is wired now with those 95 as a
-// per-file count that must EQUAL what the guard finds: a new site anywhere is
-// red, and so is a fixed one whose count was not lowered. Counted per file,
-// not per line, because the fixes shift every line below them. When the fixes
-// land, this object and the test that reads it are removed and the strict
-// assertion below is the only one.
-// 95 at the red run; 79 after classes A and B; 61 after class C; 27 after
-// class D (the 26 audit inserts and transitions.js:307 remain).
-const KNOWN_UNFIXED = {
-  'src/lib/score-entry.js': 1,
-  'src/routes/accounts.js': 1,
-  'src/routes/approvals.js': 1,
-  'src/routes/contacts.js': 3,
-  'src/routes/deal-sheet-versions.js': 3,
-  'src/routes/deals.js': 1,
-  'src/routes/opportunities.js': 4,
-  'src/routes/test-beds.js': 8,
-  'src/routes/transition-requests.js': 3,
-  'src/routes/transitions.js': 2,
-}
-
-test('no unchecked Supabase result in src/ beyond the known, shrinking set (Verification 8)', () => {
-  const { found } = findUncheckedResults()
-  const byFile = {}
-  for (const f of found) byFile[f.file] = (byFile[f.file] ?? 0) + 1
-  for (const f of new Set([...Object.keys(byFile), ...Object.keys(KNOWN_UNFIXED)])) {
-    assert.equal(byFile[f] ?? 0, KNOWN_UNFIXED[f] ?? 0,
-      `${f}: the guard finds ${byFile[f] ?? 0} unchecked results and the known set says ` +
-      `${KNOWN_UNFIXED[f] ?? 0}. Above it: a new unchecked result, so check its error. Below ` +
-      `it: a fix landed, so lower the count. It only ever goes down.\n` +
-      found.filter((x) => x.file === f).map((x) => `  ${x.key}  ${x.why}`).join('\n'))
-  }
-})
-
-test.skip('no unchecked Supabase result in src/ (Verification 8): STRICT, enabled when the fixes land', () => {
+// The guard went RED first at 95: the 64 read sites of the Phase 0 census
+// (counted one per Promise.all slot), 26 discarded audit_log inserts and one
+// data-before-error ordering. It was wired with a transitional per-file count
+// that had to EQUAL what it found, and fell 95 -> 79 -> 61 -> 27 -> 0 as the
+// classes were fixed (A and B, C, D, then the audit inserts and
+// transitions.js:307). That count is deleted here, and this is the only
+// assertion: zero.
+test('no unchecked Supabase result in src/ (Verification 8)', () => {
   const { found } = findUncheckedResults()
   assert.deepEqual(found.map((f) => `${f.key}  ${f.why}`), [],
     `${found.length} Supabase results in src/ are used without their error being read in the ` +

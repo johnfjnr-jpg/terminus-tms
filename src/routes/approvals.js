@@ -167,13 +167,14 @@ export default async function approvalsRoutes(app) {
       return sendWriteError(reply, insertErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: request.params.id,
       record_type: record.record_type,
       action: 'approval_submitted',
       actor_id: request.user.id,
       detail: { track, decision, revision_number: revisionNumber }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send(approval)
   })

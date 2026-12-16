@@ -364,13 +364,14 @@ export default async function contactsRoutes(app) {
       return sendWriteError(reply, revErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'contact',
       action: 'created',
       actor_id: request.user.id,
       detail: { name: name.trim(), company: company.trim() }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send({ ...record, payload })
   })
@@ -871,13 +872,14 @@ export default async function contactsRoutes(app) {
 
     if (revErr) return sendWriteError(reply, revErr)
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: contact.id,
       record_type: 'contact',
       action: 'linked_account',
       actor_id: request.user.id,
       detail: { account_id: resolvedAccountId, account_name: accountName }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // T4: this route appends a revision, so it says so with the one key the
     // client's adoption hook trusts.
@@ -927,13 +929,14 @@ export default async function contactsRoutes(app) {
       return sendRefusal(reply)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'contact',
       action: 'deleted',
       actor_id: request.user.id,
       detail: {}
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send({ ok: true })
   })

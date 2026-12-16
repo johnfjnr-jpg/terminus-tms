@@ -242,13 +242,14 @@ export default async function accountsRoutes(app) {
       return sendWriteError(reply, revErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'account',
       action: 'created',
       actor_id: request.user.id,
       detail: { name: name.trim() }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send({ ...record, payload })
   })

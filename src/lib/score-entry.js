@@ -236,13 +236,14 @@ export async function recordScoreEntry({ db, recordType, recordId, body, user, m
     return { status: mapped.status, body: { error: mapped.error } }
   }
 
-  await db.from('audit_log').insert({
+  const { error: auditLogErr } = await db.from('audit_log').insert({
     record_id: record.id,
     record_type: recordType,
     action: existing.length ? 'score_revised' : 'score_recorded',
     actor_id: user.id,
     detail: { criterion: crit.criterion_key, value: score, anchorVersion: entry.anchorVersion, stage: entry.stage },
   })
+  if (auditLogErr) log(auditLogErr, 'the write landed, but its audit row was not written')
 
   return {
     status: 201,

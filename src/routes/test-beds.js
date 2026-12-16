@@ -311,13 +311,14 @@ export default async function testBedsRoutes(app) {
       return sendWriteError(reply, revErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'test_bed',
       action: 'created',
       actor_id: request.user.id,
       detail: { name: name.trim() }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send(record)
   })
@@ -1490,7 +1491,7 @@ export default async function testBedsRoutes(app) {
       }
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: bed.id,
       record_type: 'test_bed',
       action: shouldApprove ? 'document_approved' : 'document_location_set',
@@ -1499,6 +1500,7 @@ export default async function testBedsRoutes(app) {
         ? { document_type, status }
         : { document_type, document_location: document_location ?? null }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // The stored status is reported, not the requested one: with
     // approve:false on a document that is ALREADY approved, nothing is
@@ -1786,11 +1788,12 @@ export default async function testBedsRoutes(app) {
     const result = await appendPayloadSeriesEntry(db, record.id, 'measurabilityConfirmed', entry, request.user.id)
     if (!result.ok) return reply.code(result.status).send({ error: result.error })
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id, record_type: 'test_bed',
       action: 'measurability_confirmed', actor_id: request.user.id,
       detail: { value: confirmed, stage: entry.stage },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
     // T4: appends a revision, so it reports the new one under the trusted key.
     return reply.code(201).send({ entry, entries: result.entries,
       record_revision_number: result.revision_number ?? null })
@@ -2153,10 +2156,11 @@ export default async function testBedsRoutes(app) {
       return sendWriteError(reply, locErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: bed.id, record_type: 'test_bed', action: 'customer_document_added',
       actor_id: request.user.id, detail: { document_id: doc.id, name: doc.variant },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
     return reply.code(201).send({ id: doc.id, name: doc.variant, url: String(url).trim(), created_at: doc.created_at })
   })
 
@@ -2177,10 +2181,11 @@ export default async function testBedsRoutes(app) {
     if (error) return sendWriteError(reply, error)
     if (!updated?.length) return reply.code(404).send({ error: 'customer document not found' })
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: request.params.id, record_type: 'test_bed', action: 'customer_document_removed',
       actor_id: request.user.id, detail: { document_id: request.params.docId },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
     return reply.send({ ok: true })
   })
 
@@ -2256,11 +2261,12 @@ export default async function testBedsRoutes(app) {
     if (updErr) return sendWriteError(reply, updErr)
     if (!updated?.length) return sendRefusal(reply)
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: bed.id, record_type: 'test_bed', action: 'installer_set',
       actor_id: request.user.id,
       detail: { installer_account_id: installer_account_id ?? null, cleared_tech_team: clearedTechTeam },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send({
       installer_account_id: updated[0].installer_account_id,
@@ -2330,10 +2336,11 @@ export default async function testBedsRoutes(app) {
       .insert({ record_id: bed.id, contact_id, role: 'Test Bed Tech Team', created_by: request.user.id })
     if (insErr) return sendWriteError(reply, insErr)
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: bed.id, record_type: 'test_bed', action: 'tech_team_linked',
       actor_id: request.user.id, detail: { contact_id },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
     return reply.code(201).send({ contact_id })
   })
 
@@ -2428,13 +2435,14 @@ export default async function testBedsRoutes(app) {
       return sendWriteError(reply, insertErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: bed.id,
       record_type: 'test_bed',
       action: 'buyer_contact_linked',
       actor_id: request.user.id,
       detail: { role, contact_id }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send({ ok: true, role, contact_id })
   })
