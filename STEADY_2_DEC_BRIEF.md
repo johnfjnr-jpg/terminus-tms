@@ -130,3 +130,18 @@ Do not run git push. Pushes are John's alone.
 ### Migration C applied, 2026-12-18, appended verbatim (John)
 
 Migration C (20261215000001) APPLIED by John 2026-12-18: C-2 rehearsal green; applied in begin/commit; ledger row confirmed present; live check (the C-1 block, rerun after the apply) green. Live function now carries the exists guard.
+
+### Rulings on stop 2, 2026-12-17, appended verbatim (John)
+
+STEADY_2: rulings on stop 2 (2026-12-17). Append verbatim and report the commit at the top of the next report.
+
+1. ITEM 2b: option (a), purgeRun mode 'floor' for the harness and test:db teardowns (the ids each teardown soft-deleted; a pre-run created_at stops it; probe owner as pinned by 2a). Update CLAUDE.md / DESIGN_PRINCIPLES: Verification 11 relaxed for the harness and test:db fixtures, with the struck reasoning visible. Red first: a harness run leaves records today; with the change it leaves none.
+2. ITEM 2c: build as ruled (after the suite, no harness_ record of this run remains; calibrated).
+3. ITEM 2d, WIDENED: the scope also takes soft-deleted records whose parent_record_id chain leads to an in-scope harness record (the 10,042 unit and document children), deleted before the same fixed cutoff; live records are never touched, and a live child keeps its parents. The 23 stage_gate_rules of the 2026-09-13 harness type are deleted as their own explicit step, after the records, with their count checked. Re-run the DRY RUN with this scope and report counts and the keep set. Then write the real-run script for John to run (same safeguards as STEADY_1: manifest, both filters per chunk, export before delete, sign-off marker, retry on status 0, timestamps). STOP. Nothing deletes.
+4. ITEM 3: migration C REVIEWED AND APPROVED by John's advisor, including the guard on all ops (harmless on insert/update). John is running C-2, the C-1 recheck, the apply, the ledger row and a live check; results to follow. Fix A's explicit deletes STAY.
+5. ACCEPTED: the two logged-not-failed reads with their written reasons; the extra 404 splits; the dbFor option for the in-process probe.
+6. QUEUE: the 18 combined `error || !row` checks; GET /leads's fixed read is unexercised live (0 leads).
+
+Then STOP with the widened dry run and the real-run script. After John's purge run: full gate, merge --no-ff, merged gate, git ls-remote, close-out ending "ready for John's push".
+
+Do not run git push. Pushes are John's alone.
