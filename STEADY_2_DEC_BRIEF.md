@@ -145,3 +145,15 @@ STEADY_2: rulings on stop 2 (2026-12-17). Append verbatim and report the commit 
 Then STOP with the widened dry run and the real-run script. After John's purge run: full gate, merge --no-ff, merged gate, git ls-remote, close-out ending "ready for John's push".
 
 Do not run git push. Pushes are John's alone.
+
+### Rulings on the 2b/2c/2d stop, 2026-12-18, appended verbatim (John)
+
+STEADY_2: rulings on the 2b/2c/2d stop (2026-12-18). Append verbatim and report the commit at the top.
+
+ACCEPTED: 2b (floor purge in Fixtures.teardown and contact-links, with its writes now checked); 2c (zz- ordering and its sort assertion, calibrated); the conservative "chain leads to" reading; the 23 rules' guard stopping only on a live record of their type; the separate PURGE_HARNESS_SIGNED_OFF marker.
+
+BEFORE John's run: re-run STEADY_1's engine probe (scripts/steady-1/probe-purge-engine.mjs) against the changed purge-lib.mjs and report its result. No new harness-scope engine probe is needed (test data; foreign keys enforce order; the manifest re-enumeration stops on any difference).
+
+Then STOP and tell John the probe result. John runs the harness purge himself. After his run: verify independently (a dry run at the same cutoff finds 0 to delete and the same 6 kept; census line; the 23 rules gone), then the full gate, merge --no-ff, merged gate, git ls-remote, close-out ending "ready for John's push".
+
+Do not run git push. Pushes are John's alone.
