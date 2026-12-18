@@ -144,9 +144,17 @@ export default async function transitionRequestRoutes(app) {
     // Only one open transition request, and the index says so too. Checked here
     // so the answer is a sentence rather than a 23505.
     if (kind === 'transition') {
-      const { data: open } = await db.from('transition_requests')
+      const { data: open, error: openErr } = await db.from('transition_requests')
         .select('id, to_stage').eq('record_id', record.id)
         .match(OPEN_TRANSITION).maybeSingle()
+      // A failed read must not open the check. The index
+      // transition_requests_one_open still refuses a second open request on
+      // its own (mapped to 409 below); this keeps the specific sentence
+      // (STEADY_2 item 1, class B).
+      if (openErr) {
+        request.log.error({ err: openErr }, 'failed to read the open transition request')
+        return reply.code(500).send({ error: openErr.message })
+      }
       if (open) {
         return reply.code(409).send({
           error: `A request to move this record to ${open.to_stage} is already open. `
@@ -384,7 +392,7 @@ export default async function transitionRequestRoutes(app) {
     // function decided it, and a second opinion about whether the record moved
     // is Verification 20 in the one place it would be least visible.
     const executed = created.status === 'approved'
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id, record_type: record.record_type,
       action: kind === 'review' ? 'review_requested'
         : executed ? 'transitioned_no_approval_required' : 'transition_requested',
@@ -395,6 +403,7 @@ export default async function transitionRequestRoutes(app) {
         ...(executed ? { executed_on_raise: true, reason: created.close_reason } : {}),
       },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send(created)
   })
@@ -501,8 +510,14 @@ export default async function transitionRequestRoutes(app) {
       // message: a sentence is not a status, and matching on it would break the
       // first time the function's wording changed.
       if (rpcErr.code === 'PT409') {
-        const { data: now } = await db.from('transition_requests')
+        // This read only chooses the WORDING of a refusal the database has
+        // already made, so a failed read is logged and the function's own
+        // message is sent: still a 409, and still true (STEADY_2 item 1). A
+        // 500 here would report the decide as a server fault when it was a
+        // refusal.
+        const { data: now, error: nowErr } = await db.from('transition_requests')
           .select('status').eq('id', req.id).maybeSingle()
+        if (nowErr) request.log.error({ err: nowErr }, 'failed to read the request status to word a refusal')
         const decided = now?.status === 'approved' || now?.status === 'rejected'
         return reply.code(409).send({
           error: decided
@@ -525,7 +540,7 @@ export default async function transitionRequestRoutes(app) {
       return reply.code(500).send({ error: rpcErr.message })
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: req.record_id, record_type: req.record_type,
       action: outcome.transitioned ? 'transition_executed' : 'request_decision',
       actor_id: request.user.id,
@@ -535,6 +550,7 @@ export default async function transitionRequestRoutes(app) {
         ...(decision === 'rejected' ? { reason } : {}),
       },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send(outcome)
   })
@@ -568,11 +584,12 @@ export default async function transitionRequestRoutes(app) {
     }).eq('id', req.id).select().single()
     if (updErr) return reply.code(500).send({ error: updErr.message })
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: req.record_id, record_type: req.record_type,
       action: 'request_withdrawn', actor_id: request.user.id,
       detail: { request_id: req.id, to_stage: req.to_stage, reason },
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send(updated)
   })
@@ -592,12 +609,22 @@ export default async function transitionRequestRoutes(app) {
     // to find out.
     const out = []
     for (const req of data ?? []) {
-      const { data: rules } = await db.from('stage_gate_rules')
+      // None of these reads may fail into "nothing required" or "nobody has
+      // decided" (STEADY_2 item 1, class C).
+      const { data: rules, error: rulesErr } = await db.from('stage_gate_rules')
         .select('requirement_type, requirement_detail')
         .eq('record_type', req.record_type)
         .eq('from_stage', req.from_stage).eq('to_stage', req.to_stage)
-      const { data: decisions } = await db.from('approvals')
+      if (rulesErr) {
+        request.log.error({ err: rulesErr }, 'failed to read gate rules for the request queue')
+        return reply.code(500).send({ error: rulesErr.message })
+      }
+      const { data: decisions, error: decisionsErr } = await db.from('approvals')
         .select('track, decision, approver_id, decided_at').eq('request_id', req.id)
+      if (decisionsErr) {
+        request.log.error({ err: decisionsErr }, 'failed to read decisions for the request queue')
+        return reply.code(500).send({ error: decisionsErr.message })
+      }
       const required = requiredTracks(rules)
       // Only OPEN requests carry a criteria state: a closed one is history, and
       // re-evaluating the gate against a record that has since moved would print
@@ -609,8 +636,12 @@ export default async function transitionRequestRoutes(app) {
       // shape. The queue has no decide controls by design, and giving it a
       // different payload from the record is how one of them ends up with a
       // control the other says is not allowed.
-      const { data: qApprovers } = await db.from('track_approvers')
+      const { data: qApprovers, error: qApproversErr } = await db.from('track_approvers')
         .select('track, user_id, record_id').eq('record_type', req.record_type)
+      if (qApproversErr) {
+        request.log.error({ err: qApproversErr }, 'failed to read approvers for the request queue')
+        return reply.code(500).send({ error: qApproversErr.message })
+      }
       const qMayDecide = required.filter((t) =>
         mayDecide(req, request.user.id, qApprovers ?? [], t, req.record_id).allowed)
       out.push({ ...req, required, decisions: decisions ?? [], may_decide: qMayDecide,
@@ -629,12 +660,22 @@ export default async function transitionRequestRoutes(app) {
 
     const out = []
     for (const req of data ?? []) {
-      const { data: rules } = await db.from('stage_gate_rules')
+      // None of these reads may fail into "nothing required" or "nobody has
+      // decided" (STEADY_2 item 1, class C).
+      const { data: rules, error: rulesErr } = await db.from('stage_gate_rules')
         .select('requirement_type, requirement_detail')
         .eq('record_type', req.record_type)
         .eq('from_stage', req.from_stage).eq('to_stage', req.to_stage)
-      const { data: decisions } = await db.from('approvals')
+      if (rulesErr) {
+        request.log.error({ err: rulesErr }, 'failed to read gate rules for the record\'s requests')
+        return reply.code(500).send({ error: rulesErr.message })
+      }
+      const { data: decisions, error: decisionsErr } = await db.from('approvals')
         .select('track, decision, approver_id, decided_at, comment').eq('request_id', req.id)
+      if (decisionsErr) {
+        request.log.error({ err: decisionsErr }, 'failed to read decisions for the record\'s requests')
+        return reply.code(500).send({ error: decisionsErr.message })
+      }
       // ── A PRICING APPROVAL COLLECTS THE VERSION-SCOPED TRACKS ────────────
       //
       // `requiredTracks` excludes version-scoped rules, because a transition
@@ -661,8 +702,12 @@ export default async function transitionRequestRoutes(app) {
       // A local of that name shadowed it and would have called null.
       let versionLabelText = null
       if (req.frozen_version_id) {
-        const { data: v } = await db.from('deal_sheet_versions')
+        const { data: v, error: vErr } = await db.from('deal_sheet_versions')
           .select('major, minor').eq('id', req.frozen_version_id).maybeSingle()
+        if (vErr) {
+          request.log.error({ err: vErr }, 'failed to read the version a request is held against')
+          return reply.code(500).send({ error: vErr.message })
+        }
         if (v) versionLabelText = versionLabel(v)
       }
       // ── WHO MAY DECIDE, ANSWERED HERE. Round 41 walk item B ──────────────
@@ -680,8 +725,12 @@ export default async function transitionRequestRoutes(app) {
       // mayDecide is the SAME function the decide route calls, so a track the
       // screen offers is a track the route will accept, and a track it hides is
       // one the route would have refused.
-      const { data: approvers } = await db.from('track_approvers')
+      const { data: approvers, error: approversErr } = await db.from('track_approvers')
         .select('track, user_id, record_id').eq('record_type', req.record_type)
+      if (approversErr) {
+        request.log.error({ err: approversErr }, 'failed to read approvers for the record\'s requests')
+        return reply.code(500).send({ error: approversErr.message })
+      }
       const mayDecideTracks = required.filter((t) =>
         mayDecide(req, request.user.id, approvers ?? [], t, req.record_id).allowed)
       out.push({ ...req, required, version_label: versionLabelText,

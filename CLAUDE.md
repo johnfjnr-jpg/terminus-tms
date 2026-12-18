@@ -1874,6 +1874,25 @@ of the change. An unanswerable precondition is a stop.
     restarts and collides, which has happened. Confirm teardown by
     re-querying `deleted_at`, never by trusting the delete's own result.
 
+    **RELAXED FOR THE HARNESS AND `test:db` FIXTURES. Set by John 2026-12-17,
+    STEADY_2 item 2b.** The reasoning above, as it applied to them:
+    ~~a hard delete is blocked or orphans history~~. **That is true of a bare
+    `delete from records`, and false of `purgeRun`**, which deletes the run's
+    own approvals, requests, versions, links, audit rows and revisions first,
+    stops before its first write on anything outside the set pointing in, and
+    re-queries every table afterwards. So `Fixtures.teardown()` and the
+    `test:db` teardowns now SOFT delete and re-query exactly as above, THEN
+    purge their records through `purgeRun` mode `'floor'`: the set is the ids
+    the teardown soft-deleted, a record in it created before the run stops it,
+    and every record must be the pinned probe account's. **The counter half of
+    this rule is unchanged: a `reference_number_counters` row is still never
+    deleted.** Measured red first: one `test:db` run left 72 soft-deleted
+    records and 37 revisions; with the change it leaves 0, and
+    `zz-harness-run-residue.test.mjs` asserts it after every run. A record a
+    person, an audit trail or a counter can reach keeps the letter of this rule.
+    Reasoning and premises: `DESIGN_PRINCIPLES.md`, "STEADY_2: THE HARNESS
+    AND test:db FIXTURES PURGE THEMSELVES".
+
     **Residue is every live record no person owns, not only `harness_*` rows
     and probe-owned ones.** Added Round 18A after eighteen rounds of true
     reports missed twenty-six live fixture records sitting in the business's

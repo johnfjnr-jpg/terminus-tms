@@ -151,14 +151,21 @@ export async function probeAccounts(db, sessionUserId) {
 // ── The enumeration and the keep set, moved here unchanged from the dry run
 // of 2850b50 so both scripts read one definition. `say` receives the same
 // progress lines the dry run printed.
-export async function enumerate(db, { P, cutoff, say = () => {} }) {
+//
+// `scope` (STEADY_2 item 2d) replaces the in-scope test for a different
+// population: the harness dry run scopes by record_type and age and never by
+// owner. Omitted, it is the probe-account test below, unchanged, so the
+// STEADY_1 scripts read exactly what they read before. It is called as
+// scope(r, byId), so a scope can follow parent_record_id (STEADY_2 item 2d,
+// widened 2026-12-17); the default ignores the second argument.
+export async function enumerate(db, { P, cutoff, say = () => {}, scope = null }) {
   const recs = await walk(db, 'records', 'id, owner_id, deleted_at, record_type, parent_record_id, account_id, parent_account_id, installer_account_id')
   const total = await count(db.from('records').select('id', { count: 'exact', head: true }), 'records count')
   if (recs.length !== total) stopWith(`S1: walked ${recs.length} records, the table holds ${total}`)
   say(`S1 records walked ${recs.length} = exact count ${total}`)
   const byId = new Map(recs.map((r) => [r.id, r]))
-  const inScope = (r) => r && P.has(r.owner_id) && r.deleted_at !== null && r.deleted_at < cutoff
-  const S0 = new Set(recs.filter(inScope).map((r) => r.id))
+  const inScope = scope ?? ((r) => r && P.has(r.owner_id) && r.deleted_at !== null && r.deleted_at < cutoff)
+  const S0 = new Set(recs.filter((r) => inScope(r, byId)).map((r) => r.id))
 
   const links = await walk(db, 'record_contacts', 'id, record_id, contact_id')
   const apprs = await walk(db, 'approvals', 'id, record_id, request_id')
@@ -295,7 +302,7 @@ export const manifestTotals = (m) => {
 
 // ── The export: JSON lines, one file per table per chunk, written, fsynced
 // and READ BACK before anything in that chunk is deleted.
-function exportRows(dir, name, rows) {
+export function exportRows(dir, name, rows) {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, name)
   if (existsSync(file)) stopWith(`export ${file} already exists; an earlier run reached this chunk`)
@@ -321,15 +328,21 @@ async function deleteIds(db, table, ids, extra = (q) => q) {
 // records layer by layer. Per chunk, EVERYTHING is re-derived and compared
 // with the manifest and EXPORTED before the chunk's first delete, so a stop
 // leaves that chunk exactly as it found it.
-export async function purgeFromManifest(db, manifest, { exportDir, log = () => {}, recordChunk = 25 }) {
+//
+// `rederive` and `deleteRecords` (STEADY_2 item 2d) let a different scope
+// supply its own two filters, for the re-derivation of every chunk and for the
+// records delete itself. Omitted, they are STEADY_1's owner-and-cutoff
+// filters, unchanged.
+export async function purgeFromManifest(db, manifest, { exportDir, log = () => {}, recordChunk = 25, rederive = null, deleteRecords = null }) {
   const P = new Set(manifest.probeAccounts)
   const { cutoff } = manifest
   const deleted = {}
   const add = (t, n) => { deleted[t] = (deleted[t] ?? 0) + n }
-  const bothFilters = async (ids, what) => {
+  const bothFilters = rederive ?? (async (ids, what) => {
     const got = (await walk(db, 'records', 'id', (q) => q.in('id', ids).in('owner_id', [...P]).lt('deleted_at', cutoff))).map((r) => r.id)
     if (!sameList(got, ids)) stopWith(`${what}: re-derived ${got.length} of ${ids.length} records with both filters; the set differs from the dry run's`)
-  }
+  })
+  const removeRecords = deleteRecords ?? ((ids) => deleteIds(db, 'records', ids, (q) => q.in('owner_id', [...P]).lt('deleted_at', cutoff)))
 
   // Phase 1: children.
   for (const [i, c] of manifest.chunks.entries()) {
@@ -384,7 +397,7 @@ export async function purgeFromManifest(db, manifest, { exportDir, log = () => {
           () => count(db.from('document_details').select('record_id', { count: 'exact', head: true }).in('record_id', sub), 're-read document_details'), wantDocs, 'delete document_details')
         if (gone !== wantDocs) throw new Error(`record chunk ${n}: deleted ${gone} document_details rows, the manifest names ${wantDocs}`)
       }
-      add('records', await deleteIds(db, 'records', sub, (q) => q.in('owner_id', [...P]).lt('deleted_at', cutoff)))
+      add('records', await removeRecords(sub))
       for (const t of CASCADES) {
         const left = await count(db.from(t).select('record_id', { count: 'exact', head: true }).in('record_id', sub), `${t} after`)
         if (left) throw new Error(`record chunk ${n}: ${left} ${t} rows survived the cascade`)
@@ -409,6 +422,13 @@ export async function censusAfter(db, manifest, { within = null } = {}) {
     : (await walk(db, 'records', 'id', filter)).map((r) => r.id)
   const keepWithin = within ? manifest.keep.filter((id) => within.includes(id)) : manifest.keep
   const keepOk = sameList(remaining, keepWithin)
+  const residue = await residueOfManifest(db, manifest)
+  return { remaining: remaining.length, keep: keepWithin.length, keepOk, residue }
+}
+
+// No row of a deleted record is left in any table. Split out of censusAfter
+// (STEADY_2 item 2d) so a census with a different scope reuses it unchanged.
+export async function residueOfManifest(db, manifest) {
   const residue = {}
   const delIds = manifest.chunks.flatMap((c) => c.records)
   for (const c of chunksOf(delIds)) {
@@ -417,5 +437,5 @@ export async function censusAfter(db, manifest, { within = null } = {}) {
       if (n) residue[t] = (residue[t] ?? 0) + n
     }
   }
-  return { remaining: remaining.length, keep: keepWithin.length, keepOk, residue }
+  return residue
 }

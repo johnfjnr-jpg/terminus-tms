@@ -12,8 +12,8 @@ Contains no environment variable, key or token, and no client data. Records
 appear as counts by status only, never by name or reference code, because
 this file is uploaded into chat sessions.
 
-- Generated at: `2026-12-13T05:37:56.392Z`
-- Git commit: `5fac26cf77b2dfd7c08dbd8cfeccfdb53ea75d2d`
+- Generated at: `2026-12-18T06:37:39.895Z`
+- Git commit: `31f290b9a2e1be35c4013ec5c37c61f537f56caf`
 - Working tree at generation: `dirty (uncommitted changes present)`
 
 Staleness has two parts, and both must hold for this file to be current:
@@ -63,8 +63,8 @@ CLAUDE.md build discipline 13. These console settings are MITIGATIONS, not the c
 
 | tag | published commit | date | commits from `HEAD` | local agrees |
 |---|---|---|---|---|
-| `controls-complete` | `56b516e` | 2026-08-29 | 1385 | yes |
-| `reshape-complete` | `3499884` | 2026-08-29 | 1356 | yes |
+| `controls-complete` | `56b516e` | 2026-08-29 | 1406 | yes |
+| `reshape-complete` | `3499884` | 2026-08-29 | 1377 | yes |
 
 ## `stage_definitions`
 
@@ -95,7 +95,7 @@ CLAUDE.md build discipline 13. These console settings are MITIGATIONS, not the c
 
 ## `stage_gate_rules`
 
-135 rows. Full `requirement_detail`, keys sorted.
+112 rows. Full `requirement_detail`, keys sorted.
 
 | record_type | variant | from_stage | to_stage | requirement_type | requirement_detail |
 |---|---|---|---|---|---|
@@ -114,29 +114,6 @@ CLAUDE.md build discipline 13. These console settings are MITIGATIONS, not the c
 | contact | (null) | Unqualified | Qualified | payload_field_required | `{"field":"summary"}` |
 | contact | (null) | Unqualified | Qualified | payload_field_required | `{"field":"source"}` |
 | contact | (null) | Unqualified | Qualified | payload_field_required | `{"field":"name"}` |
-| harness_r7h1789301944274687 | (null) | Stage10A | Stage10B | child_record_status | `{"record_type":"harness_r7h1789301944274687_pilot","status":"complete"}` |
-| harness_r7h1789301944274687 | (null) | Stage11A | Stage11B | child_record_status | `{"record_type":"document","status":"approved","variant":"NDA"}` |
-| harness_r7h1789301944274687 | (null) | Stage12A | Stage12B | approval_obtained | `{"track":"Senior"}` |
-| harness_r7h1789301944274687 | (null) | Stage13A | Stage13B | document_status | `{"document":"NDA","status":"approved"}` |
-| harness_r7h1789301944274687 | (null) | Stage14A | Stage14B | contact_role_linked | `{"role":"Client Legal Buyer"}` |
-| harness_r7h1789301944274687 | (null) | Stage15A | Stage15B | approval_obtained | `{"track":"Senior"}` |
-| harness_r7h1789301944274687 | (null) | Stage16A | Stage16B | approval_obtained | `{"scope":"stage","track":"Legal"}` |
-| harness_r7h1789301944274687 | (null) | Stage17A | Stage17B | approval_obtained | `{"scope":"stage","track":"Legal"}` |
-| harness_r7h1789301944274687 | (null) | Stage19A | Stage19B | approval_obtained | `{"scope":"stage","track":"Legal"}` |
-| harness_r7h1789301944274687 | (null) | Stage1A | Stage1B | approval_obtained | `{"track":"Senior"}` |
-| harness_r7h1789301944274687 | (null) | Stage21A | Stage21B | approval_obtained | `{"scope":"stage","track":"Legal"}` |
-| harness_r7h1789301944274687 | (null) | Stage22A | Stage22B | approval_obtained | `{"scope":"stage","track":"Technical"}` |
-| harness_r7h1789301944274687 | (null) | Stage23A | Stage23B | approval_obtained | `{"track":"Commercial"}` |
-| harness_r7h1789301944274687 | (null) | Stage2A | Stage2B | document_status | `{"document":"NDA","status":"approved"}` |
-| harness_r7h1789301944274687 | (null) | Stage3A | Stage3B | payload_field_required | `{"field":"testBedDuration"}` |
-| harness_r7h1789301944274687 | (null) | Stage4A | Stage4B | contact_role_linked | `{"role":"Client Legal Buyer"}` |
-| harness_r7h1789301944274687 | (null) | Stage5A | Stage5B | contact_role_linked | `{"role":"Client Commercial Buyer"}` |
-| harness_r7h1789301944274687 | (null) | Stage6A | Stage6B | payload_field_required | `{"field":"sharedField"}` |
-| harness_r7h1789301944274687 | (null) | Stage7A | Stage7B | payload_field_required | `{"field":"agreementField"}` |
-| harness_r7h1789301944274687 | (null) | Stage8A | Stage8B | child_record_status | `{"record_type":"document","status":"approved","variant":"NDA"}` |
-| harness_r7h1789301944274687 | (null) | Stage9A | Stage9B | child_record_status | `{"record_type":"document","status":"approved","variant":"NDA"}` |
-| harness_r7h1789301944274687 | alpha | Stage6A | Stage6B | payload_field_required | `{"field":"alphaField"}` |
-| harness_r7h1789301944274687 | beta | Stage6A | Stage6B | payload_field_required | `{"field":"betaField"}` |
 | opportunity | (null) | Evaluation | Negotiating | approval_obtained | `{"scope":"version","track":"Technical"}` |
 | opportunity | (null) | Evaluation | Negotiating | approval_obtained | `{"scope":"version","track":"Commercial"}` |
 | opportunity | (null) | Evaluation | Negotiating | approval_obtained | `{"scope":"version","track":"Legal"}` |
@@ -240,11 +217,6 @@ Rule count by record type and requirement type:
 | record_type | requirement_type | rules |
 |---|---|---|
 | contact | payload_field_required | 15 |
-| harness_r7h1789301944274687 | approval_obtained | 9 |
-| harness_r7h1789301944274687 | child_record_status | 4 |
-| harness_r7h1789301944274687 | contact_role_linked | 3 |
-| harness_r7h1789301944274687 | document_status | 2 |
-| harness_r7h1789301944274687 | payload_field_required | 5 |
 | opportunity | approval_obtained | 12 |
 | opportunity | payload_field_required | 20 |
 | smoke_test | approval_obtained | 1 |
@@ -518,33 +490,33 @@ _None._
 
 ## Record counts by type and status
 
-132 live, 40605 soft deleted, 40737 rows in total.
+132 live, 8685 soft deleted, 8817 rows in total.
 
 | record_type | status | live | soft deleted |
 |---|---|---|---|
-| account | active | 7 | 217 |
-| contact | Active | 0 | 1017 |
-| contact | Qualified | 12 | 2630 |
+| account | active | 7 | 223 |
+| contact | Active | 0 | 1047 |
+| contact | Qualified | 12 | 2695 |
 | contact | Unqualified | 5 | 83 |
-| document | approved | 65 | 2488 |
+| document | approved | 65 | 86 |
 | document | draft | 0 | 2 |
 | document | received | 1 | 74 |
 | opportunity | Closed Lost | 0 | 7 |
-| opportunity | Closed Won | 2 | 25 |
-| opportunity | Evaluation | 0 | 6 |
+| opportunity | Closed Won | 2 | 41 |
+| opportunity | Evaluation | 0 | 8 |
 | opportunity | Negotiating | 1 | 15 |
-| opportunity | Proposal | 2 | 249 |
-| opportunity | Qualification | 5 | 2993 |
-| opportunity | Solution Alignment | 7 | 12 |
+| opportunity | Proposal | 2 | 261 |
+| opportunity | Qualification | 5 | 3086 |
+| opportunity | Solution Alignment | 7 | 24 |
 | test_bed | Closed | 5 | 4 |
 | test_bed | Installation and Commissioning | 1 | 32 |
 | test_bed | Monitoring and Analysis | 0 | 2 |
 | test_bed | Pre-Site Assessment | 0 | 4 |
-| test_bed | Qualification | 4 | 202 |
+| test_bed | Qualification | 4 | 208 |
 | test_bed | Review and Completion | 1 | 0 |
 | test_bed | Site Assessment | 1 | 12 |
 | unit | Installed | 4 | 3 |
-| unit | Planned | 9 | 7816 |
+| unit | Planned | 9 | 393 |
 | unit | Removed | 0 | 1 |
 
 ### Test fixture record types
@@ -555,19 +527,19 @@ row by row, and are included in the totals above.
 
 | distinct `harness_*` record types | live rows | soft deleted rows |
 |---|---|---|
-| 2857 | 0 | 22711 |
+| 48 | 0 | 374 |
 
 No harness record type holds a live row; every fixture row is soft deleted.
 
 ## `approvals`
 
-424 rows, of which 0 carry a null `stage`.
+454 rows, of which 0 carry a null `stage`.
 
 | decision | track | rows | null stage |
 |---|---|---|---|
-| approved | Commercial | 161 | 0 |
-| approved | Legal | 121 | 0 |
-| approved | Technical | 141 | 0 |
+| approved | Commercial | 176 | 0 |
+| approved | Legal | 130 | 0 |
+| approved | Technical | 147 | 0 |
 | rejected | Commercial | 1 | 0 |
 
 ## Writable-key allowlists
@@ -697,7 +669,7 @@ than written as a literal list, so its members are not enumerable here.
 
 ## Migrations, in filename order
 
-140 files in `supabase/migrations/`.
+141 files in `supabase/migrations/`.
 
 1. `20260801000000_initial_schema.sql`
 2. `20260802000000_lead_opportunity.sql`
@@ -839,6 +811,7 @@ than written as a literal list, so its members are not enumerable here.
 138. `20261126000002_create_opportunity_issues_its_own_code.sql`
 139. `20261126000003_country_regions.sql`
 140. `20261126000004_country_regions_iso_seed.sql`
+141. `20261215000001_freshness_skips_a_deleted_record.sql`
 
 ## Seed files, in application order
 

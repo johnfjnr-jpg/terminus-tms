@@ -141,11 +141,17 @@ export default async function contactsRoutes(app) {
     if (!contacts.length) return []
 
     const ids = contacts.map(c => c.id)
-    const { data: revs } = await db
+    // A failed read must not list every contact with empty details
+    // (STEADY_2 item 1, class D).
+    const { data: revs, error: revsErr } = await db
       .from('record_revisions')
       .select('record_id, revision_number, payload')
       .in('record_id', ids)
       .order('revision_number', { ascending: false })
+    if (revsErr) {
+      request.log.error({ err: revsErr }, 'failed to load contact revisions')
+      return reply.code(500).send({ error: revsErr.message })
+    }
 
     // Round 38: the number travels with the payload. The Contacts list card
     // adds notes, which is a prepend of the whole array read from here, so the
@@ -358,13 +364,14 @@ export default async function contactsRoutes(app) {
       return sendWriteError(reply, revErr)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'contact',
       action: 'created',
       actor_id: request.user.id,
       detail: { name: name.trim(), company: company.trim() }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.code(201).send({ ...record, payload })
   })
@@ -385,13 +392,18 @@ export default async function contactsRoutes(app) {
       return reply.code(404).send({ error: 'not found' })
     }
 
-    const { data: rev } = await db
+    const { data: rev, error: revErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', contact.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    // Not an empty contact with no revision number (STEADY_2 item 1, class D).
+    if (revErr) {
+      request.log.error({ err: revErr }, 'failed to load the contact revision')
+      return reply.code(500).send({ error: revErr.message })
+    }
 
     // R6: the account travels with the record, from the one derivation.
     const accounts = await accountsFor(db, [contact])
@@ -630,12 +642,18 @@ export default async function contactsRoutes(app) {
     }
 
     // The payload the gate reads, the way every other caller reads it.
-    const { data: revRow } = await db
+    const { data: revRow, error: revRowErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', record.id)
       .order('revision_number', { ascending: false })
       .limit(1)
+    // A failed read must not evaluate the gate against an empty payload
+    // (STEADY_2 item 1).
+    if (revRowErr) {
+      request.log.error({ err: revRowErr }, 'failed to read the lead for qualification')
+      return reply.code(500).send({ error: revRowErr.message })
+    }
     const latest = revRow?.[0]
     const { blocking, error: blockingErr } = await computeBlocking(
       db, record, record.status, 'Qualified', latest?.revision_number ?? 1, latest?.payload ?? {})
@@ -726,13 +744,17 @@ export default async function contactsRoutes(app) {
     let accountName = null
 
     if (resolvedAccountId) {
-      const { data: existingRev } = await db
+      const { data: existingRev, error: existingRevErr } = await db
         .from('record_revisions')
         .select('payload')
         .eq('record_id', resolvedAccountId)
         .order('revision_number', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (existingRevErr) {
+        request.log.error({ err: existingRevErr }, 'failed to read the account being linked')
+        return reply.code(500).send({ error: existingRevErr.message })
+      }
       accountName = existingRev?.payload?.name ?? null
     } else {
       accountName = new_account_name.trim()
@@ -850,13 +872,14 @@ export default async function contactsRoutes(app) {
 
     if (revErr) return sendWriteError(reply, revErr)
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: contact.id,
       record_type: 'contact',
       action: 'linked_account',
       actor_id: request.user.id,
       detail: { account_id: resolvedAccountId, account_name: accountName }
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     // T4: this route appends a revision, so it says so with the one key the
     // client's adoption hook trusts.
@@ -906,13 +929,14 @@ export default async function contactsRoutes(app) {
       return sendRefusal(reply)
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: record.id,
       record_type: 'contact',
       action: 'deleted',
       actor_id: request.user.id,
       detail: {}
     })
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written')
 
     return reply.send({ ok: true })
   })
@@ -925,7 +949,9 @@ export default async function contactsRoutes(app) {
   // from a Contact has no parent, Contact attachment is many-to-many
   // (DESIGN_PRINCIPLES.md Section 2), not exclusive single-parent
   // ownership.
-  async function loadQualifiedContact(db, id) {
+  // `log` is the request's logger: a failed read answers 500 and is logged
+  // here, because the callers only forward { code, body } (STEADY_2 item 1).
+  async function loadQualifiedContact(db, id, log) {
     const { data: contact, error } = await db
       .from('records')
       // owner_id LEFT the select at CREATE_FROM_ANY_CONTACT R4 (2026-11-22).
@@ -938,7 +964,12 @@ export default async function contactsRoutes(app) {
       .is('deleted_at', null)
       .maybeSingle()
 
-    if (error || !contact) return { error: { code: 404, body: { error: 'not found' } } }
+    // A failed read is a 500, and only a missing row is a 404 (STEADY_2 item 1).
+    if (error) {
+      log.error({ err: error }, 'failed to read the contact')
+      return { error: { code: 500, body: { error: error.message } } }
+    }
+    if (!contact) return { error: { code: 404, body: { error: 'not found' } } }
     if (contact.status !== 'Qualified') {
       return {
         error: {
@@ -963,13 +994,17 @@ export default async function contactsRoutes(app) {
     // only the reasoning in this comment was out of date.
     let accountName = null
     if (contact.parent_record_id) {
-      const { data: acctRev } = await db
+      const { data: acctRev, error: acctErr } = await db
         .from('record_revisions')
         .select('payload')
         .eq('record_id', contact.parent_record_id)
         .order('revision_number', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (acctErr) {
+        log.error({ err: acctErr }, 'failed to read the linked account for the new record')
+        return { error: { code: 500, body: { error: acctErr.message } } }
+      }
       accountName = acctRev?.payload?.name ?? null
     }
 
@@ -977,13 +1012,17 @@ export default async function contactsRoutes(app) {
     // Contact's own stored country to resolve a reference_code - Country
     // is a real Qualification-gate field (20260812000005), so every
     // Qualified Contact is guaranteed to have one.
-    const { data: contactRev } = await db
+    const { data: contactRev, error: contactRevErr } = await db
       .from('record_revisions')
       .select('payload')
       .eq('record_id', contact.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (contactRevErr) {
+      log.error({ err: contactRevErr }, 'failed to read the contact for the new record')
+      return { error: { code: 500, body: { error: contactRevErr.message } } }
+    }
 
     return { contact, accountName, contactPayload: contactRev?.payload ?? {} }
   }
@@ -1055,18 +1094,22 @@ export default async function contactsRoutes(app) {
     }
 
     const db = createUserClient(request.jwt)
-    const { contact, accountName, contactPayload, error } = await loadQualifiedContact(db, request.params.id)
+    const { contact, accountName, contactPayload, error } = await loadQualifiedContact(db, request.params.id, request.log)
     if (error) return reply.code(error.code).send(error.body)
 
     const name = requestedName.trim()
 
-    const { data: probDefault } = await db
+    const { data: probDefault, error: probErr } = await db
       .from('stage_probability_defaults')
       .select('default_probability_pct')
       .eq('record_type', 'opportunity')
       .is('variant', null)
       .eq('stage', 'Qualification')
       .maybeSingle()
+    if (probErr) {
+      request.log.error({ err: probErr }, 'failed to read the stage probability default')
+      return reply.code(500).send({ error: probErr.message })
+    }
 
     // Read before the insert so a defaults table that cannot be read fails the
     // creation rather than silently producing a blank deal.
@@ -1215,7 +1258,7 @@ export default async function contactsRoutes(app) {
   // naming rule, and the two would drift.
   app.get('/contacts/:id/test-bed-name-suggestion', async (request, reply) => {
     const db = createUserClient(request.jwt)
-    const { contact, accountName, error } = await loadQualifiedContact(db, request.params.id)
+    const { contact, accountName, error } = await loadQualifiedContact(db, request.params.id, request.log)
     if (error) return reply.code(error.code).send(error.body)
     if (!contact.parent_record_id) {
       return reply.code(422).send({ error: 'Contact must be linked to an Account before creating a Test Bed' })
@@ -1226,7 +1269,7 @@ export default async function contactsRoutes(app) {
 
   app.post('/contacts/:id/create-test-bed', async (request, reply) => {
     const db = createUserClient(request.jwt)
-    const { contact, accountName, contactPayload, error } = await loadQualifiedContact(db, request.params.id)
+    const { contact, accountName, contactPayload, error } = await loadQualifiedContact(db, request.params.id, request.log)
     if (error) return reply.code(error.code).send(error.body)
 
     // ── ANY USER WHO CAN SEE THE CONTACT. CREATE_FROM_ANY_CONTACT R4 ───────

@@ -81,11 +81,17 @@ async function loadDealInputsFromOpportunity(db, opportunityId) {
   // written on conversion but nothing downstream ever read it). Missing
   // row or null value both mean "not converted from a Test Bed", 0 cost,
   // not an error - most Opportunities have no opportunity_details.test_bed_cost.
-  const { data: details } = await db
+  const { data: details, error: detailsErr } = await db
     .from('opportunity_details')
     .select('test_bed_cost')
     .eq('record_id', opportunityId)
     .maybeSingle();
+  // A missing row is 0 cost; a FAILED read is not, and must not price the deal
+  // without its test bed cost (STEADY_2 item 1, class A). statusCode tells the
+  // caller this is a 500 rather than its usual not-found 404.
+  if (detailsErr) {
+    throw Object.assign(new Error(`the test bed cost could not be read: ${detailsErr.message}`), { statusCode: 500 });
+  }
   const testBedCost = details?.test_bed_cost ?? 0;
 
   if (revErr || !revision) {
@@ -113,7 +119,7 @@ async function loadDealInputsFromOpportunity(db, opportunityId) {
     .select('id, product, batch_label, effective_from, unit_cost, install_cost_existing, install_cost_new, hosting_cost_month');
 
   if (batchErr) {
-    throw new Error(`Base Cost Data could not be read: ${batchErr.message}`);
+    throw Object.assign(new Error(`Base Cost Data could not be read: ${batchErr.message}`), { statusCode: 500 });
   }
 
   const asOf = new Date().toISOString().slice(0, 10);
@@ -254,6 +260,12 @@ export default async function dealsRoutes(app) {
     try {
       ({ dealInputs, payload, revisionNumber } = await loadDealInputsFromOpportunity(db, opportunityId));
     } catch (err) {
+      // A failed read carries statusCode 500; everything else here is the
+      // Opportunity not being found (STEADY_2 item 1).
+      if (err.statusCode === 500) {
+        request.log.error({ err, opportunityId }, 'Deal submit: a read failed');
+        return reply.code(500).send({ error: err.message });
+      }
       request.log.warn({ err, opportunityId }, 'Deal submit: could not load Opportunity');
       return reply.code(404).send({ error: err.message });
     }
@@ -320,7 +332,7 @@ export default async function dealsRoutes(app) {
       return sendWriteError(reply, revErr);
     }
 
-    await db.from('audit_log').insert({
+    const { error: auditLogErr } = await db.from('audit_log').insert({
       record_id: opportunityId,
       record_type: 'opportunity',
       action: 'deal_submitted',
@@ -331,6 +343,7 @@ export default async function dealsRoutes(app) {
         achievedMargin: serverResult.achievedMargin,
       },
     });
+    if (auditLogErr) request.log.error({ err: auditLogErr }, 'the write landed, but its audit row was not written');
 
     return reply.send({
       ...serverResult,

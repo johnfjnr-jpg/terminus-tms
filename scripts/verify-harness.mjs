@@ -167,13 +167,31 @@ export function newRunTag() {
  * without one. Uses an existing user rather than creating one - creating
  * auth users as a test side effect is a bigger footprint than this suite
  * needs, and users are not cleaned up by teardown.
+ *
+ * PINNED TO THE PROBE ACCOUNT, from session-ref.json (STEADY_2 item 2a, John
+ * 2026-12-15). SUPERSEDED, LEFT VISIBLE: this took `listUsers({ perPage: 1 })`
+ * and owned every fixture by whichever auth user that happened to return
+ * first. That changed over time, so the STEADY_2 Phase 0 census found 22,752
+ * harness records under 8 different accounts, 21,927 of them under 7 that are
+ * not probe accounts, and the STEADY_1 purge (scoped to the probe accounts)
+ * could not see them. "The first listed user" is not an identity.
+ *
+ * The session file is the account the probes sign in as, so fixtures and
+ * probe residue share one owner. The id is confirmed against auth.users
+ * rather than trusted, and a missing file is a refusal, never a fallback.
  */
 export async function resolveOwnerId(db) {
-  const { data, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1 })
-  if (error) throw new Error(`verify-harness: could not list auth users: ${error.message}`)
-  const user = data?.users?.[0]
-  if (!user) throw new Error('verify-harness: no auth user exists to own fixture records')
-  return user.id
+  const ref = join(REPO_ROOT, 'session-ref.json')
+  if (!existsSync(ref)) {
+    throw new Error(`verify-harness: no ${ref}, so there is no probe account to own fixtures. ` +
+      'Sign in as the probe account (scripts/sign-in.js) first. Not falling back to another user.')
+  }
+  const id = JSON.parse(readFileSync(ref, 'utf8'))?.user?.id
+  if (!id) throw new Error(`verify-harness: ${ref} carries no user id`)
+  const { data, error } = await db.auth.admin.getUserById(id)
+  if (error) throw new Error(`verify-harness: could not confirm the probe account: ${error.message}`)
+  if (data?.user?.id !== id) throw new Error('verify-harness: the probe account in session-ref.json is not an auth user')
+  return id
 }
 
 /**
@@ -224,6 +242,12 @@ export class Fixtures {
     this.versions = []
     this.contactLinks = []
     // Deliberately absent: reference_number_counters. See teardown().
+    // STEADY_2 item 2b (John 2026-12-17): the floor for purgeRun's 'floor'
+    // mode. A record in this run's set created before it was left by an
+    // earlier run, and the purge stops on it. Five minutes early, as
+    // fixtures.mjs's RUN_FLOOR, so a local clock ahead of the database's
+    // cannot make this run's own first record read as older than its run.
+    this.floor = new Date(Date.now() - 5 * 60000).toISOString()
   }
 
   // document_kind added Round 11 Phase 6. This signature DESTRUCTURES a fixed
@@ -362,9 +386,36 @@ export class Fixtures {
     if (problems.length) {
       throw new Error(`TEARDOWN FAILED (${problems.length} problem(s)):\n  - ${problems.join('\n  - ')}`)
     }
+
+    // ── STEADY_2 item 2b: THE RUN PURGES ITS OWN RECORDS (John 2026-12-17) ──
+    //
+    // Only after the soft delete above has been RE-QUERIED and found complete,
+    // so a purge never starts from a set the teardown could not account for.
+    // purgeRun mode 'floor': the set is exactly the ids this run created and
+    // soft-deleted; any of them created before this.floor stops it; every
+    // record must be the pinned probe owner's (item 2a); anything outside the
+    // set pointing in stops it; every stop comes before its first write. It
+    // removes the rows under the records too (revisions, audit, requests,
+    // approvals, versions, links, cascade satellites) and then re-queries
+    // every table and throws on any residue. reference_number_counters is
+    // never touched, so the Milestone 4 collision this comment names below
+    // cannot recur: the counters stay.
+    //
+    // Measured red first: one test:db run before this change left 72
+    // soft-deleted records and 37 revisions under the probe account.
+    //
+    // Imported here, not at the top: fixtures.mjs reads session-ref.json at
+    // load, and only a teardown that has records to purge needs it.
+    let recordsPurged = 0
+    if (this.records.length) {
+      const { purgeRun } = await import('./fixtures.mjs')
+      const owner = await resolveOwnerId(this.db)
+      recordsPurged = (await purgeRun(this.db, owner, [this.runTag], [...new Set(this.records)], { mode: 'floor', floor: this.floor })).purged
+    }
     return {
       runTag: this.runTag,
       recordsSoftDeleted: this.records.length,
+      recordsPurged,
       rulesDeleted: this.rules.length,
       approvalsDeleted: this.approvals.length,
       contactLinksDeleted: this.contactLinks.length,

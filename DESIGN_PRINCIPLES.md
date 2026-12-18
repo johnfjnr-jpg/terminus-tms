@@ -14343,9 +14343,12 @@ went in. They had two different causes.
   - `one-tag-filter.test.mjs` refuses a direct or hand-built `payload->>name`
     filter in fixtures.mjs, teardown-scoping and its two calibrators.
 
-**Verification 11 is unchanged for every other fixture.** A record made through
-the API, or one that a person, an audit row or a counter can reach, is soft
-deleted as before.
+~~**Verification 11 is unchanged for every other fixture.**~~ **SUPERSEDED IN
+PART 2026-12-17 (STEADY_2 item 2b): the harness's `Fixtures` and every
+`test:db` teardown now purge too; see "STEADY_2: THE HARNESS AND test:db
+FIXTURES PURGE THEMSELVES" below.** The sentence is left struck, as written. A
+record made through the API, or one that a person, an audit row or a counter
+can reach, is soft deleted as before.
 
 **And the instance that made the rebuild necessary.** The test it replaces built
 its population from fixed tag names plus the ledger's heaviest tag, which on
@@ -14382,6 +14385,61 @@ self-purge).** Extends F5 TEARDOWN SCALE's D1 above rather than replacing it.
 - **Every stop precedes every write**, so a refused purge leaves the set as it
   found it (probe-purge-run.mjs P1 and P2 measure it).
 - `reference_number_counters` is never touched.
+
+# STEADY_2: THE HARNESS AND test:db FIXTURES PURGE THEMSELVES
+
+**Ruled by John 2026-12-17 (STEADY_2_DEC_BRIEF.md, stop-2 ruling 1, option a).**
+Extends the two sections above to the last fixtures that only soft-deleted:
+`Fixtures` in `scripts/verify-harness.mjs` (gates, record-revision, unit-slots,
+version-atomicity, term-quotes-db and four probes) and `contact-links.test.mjs`'s
+own teardown.
+
+- **Soft delete first, then purge.** `Fixtures.teardown()` still hard deletes
+  its rules, approvals, versions and links, soft deletes its records and
+  RE-QUERIES all of it, throwing on any problem. Only then does it call
+  `purgeRun` mode `'floor'` on exactly `this.records`. contact-links does the
+  same, and now checks every write's error, which it did not (Verification 8).
+- **Why floor and not tags (the measured premise failure, recorded at stop 2).**
+  Tags mode finds a run's revisions by `payload->>name LIKE <tag>%`. Harness
+  fixtures carry their tag in `record_type` (`harness_<tag>`), and of 70
+  revisions on the 200 most recent harness records, 0 had a payload name, so a
+  tags-mode purge would delete no revisions and the records delete would then
+  hit the RESTRICT foreign key. Options (b), tag every fixture's payload by
+  name, and (c), a third `purgeRun` mode, were declined.
+- **The floor is the `Fixtures` instance's construction time less five
+  minutes**, as `fixtures.mjs`'s `RUN_FLOOR`. *Rests on:* the set being this
+  instance's own ids, so the floor is a second check, not the scope; a killed
+  earlier run's record would have to be both in this list and younger than the
+  allowance to slip past, and no code path puts one there.
+- **The owner is the pinned probe account (item 2a).** `purgeRun` hands back
+  any record of the set owned by another account first, then requires all of
+  them to be the owner's.
+- **Counters are never touched**, so the Milestone 4 collision that is
+  Verification 11's other reason cannot recur.
+- **Measured, red then green.** `scripts/steady-1/left-since.mjs` over one
+  `test:db` run: before, 72 records (all soft deleted: 40 harness, 17 units,
+  7 opportunities, 4 documents, 3 contacts, 1 harness child) and 37 revisions;
+  after, 0, 0 and 0, with 114/114 passing.
+
+**THE DETECTOR (item 2c): `zz-harness-run-residue.test.mjs`, last in `test:db`.**
+`npm run test:db` sets `TMS_DB_RUN_START` (epoch ms). Run tags are
+`r7h<Date.now()><3 digits>`, so this run's synthetic types are exactly those
+sorting at or after `harness_r7h<start>`: one server-side range count, from the
+database, no ledger file. It fails closed on a missing or implausible start.
+
+- **AND `node --test` SORTS ITS FILES, measured 2026-12-18 on node v25.9.0.**
+  Given d, b, a, c with `--test-concurrency=1` it ran a, b, c, d. The order in
+  `package.json` is NOT the run order. Named `harness-run-residue`, the check
+  ran fifth, before record-revision and unit-slots, and its first green was
+  partly vacuous. Hence the `zz-` prefix and a first assertion that the file's
+  name sorts after every other `test:db` file. *Rests on:* node sorting by
+  name; if it ever runs files in listed order, the file is listed last anyway.
+- **Calibrated (Verification 9), each read by the assertion that failed:** J1
+  `Fixtures.teardown` not purging, FIRED (11 harness records named); J2
+  contact-links not purging, FIRED (1); J3 a `test:db` file sorting after the
+  check, FIRED. Reverted run 19/19, every file byte-identical. The injected
+  runs' own 32 soft-deleted records were then purged the same way and the
+  window re-measured at 0.
 
 # STEADY_1: NO SIGNED-IN CALLER FILTERS RECORDS BY NAME
 

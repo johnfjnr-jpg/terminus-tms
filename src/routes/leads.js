@@ -27,11 +27,17 @@ export default async function leadsRoutes(app) {
     if (!leads.length) return []
 
     const ids = leads.map(l => l.id)
-    const { data: revs } = await db
+    // A failed read must not list every lead with empty details
+    // (STEADY_2 item 1, class D).
+    const { data: revs, error: revsErr } = await db
       .from('record_revisions')
       .select('record_id, payload')
       .in('record_id', ids)
       .order('revision_number', { ascending: false })
+    if (revsErr) {
+      request.log.error({ err: revsErr }, 'failed to load lead revisions')
+      return reply.code(500).send({ error: revsErr.message })
+    }
 
     const latestPayload = {}
     for (const rev of revs ?? []) {

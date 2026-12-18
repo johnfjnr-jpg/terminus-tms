@@ -140,8 +140,19 @@ export default async function recordsRoutes(app) {
         .maybeSingle()
     ])
 
-    if (recordResult.error || !recordResult.data) {
+    // A failed read is a 500 and only a missing row is a 404; and a failed
+    // revision read must not answer `latest_revision: null` (STEADY_2 item 1:
+    // one of the five 404-on-error sites, and class D).
+    if (recordResult.error) {
+      request.log.error({ err: recordResult.error }, 'failed to read the record')
+      return reply.code(500).send({ error: recordResult.error.message })
+    }
+    if (!recordResult.data) {
       return reply.code(404).send({ error: 'not found' })
+    }
+    if (revResult.error) {
+      request.log.error({ err: revResult.error }, 'failed to read the record\'s latest revision')
+      return reply.code(500).send({ error: revResult.error.message })
     }
 
     return { record: recordResult.data, latest_revision: revResult.data }
@@ -268,13 +279,19 @@ export default async function recordsRoutes(app) {
 
     // `payload` joins the select for the version-scoped approval evaluator:
     // Round 41 decides supersession by comparing pricing, not revision numbers.
-    const { data: revRow } = await db
+    // A failed read must not become revision 1, which reads every approval as
+    // stale or current against the wrong number (STEADY_2 item 1, class C).
+    const { data: revRow, error: revRowErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', record.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (revRowErr) {
+      request.log.error({ err: revRowErr }, 'failed to read the current revision for stage approvals')
+      return reply.code(500).send({ error: revRowErr.message })
+    }
     const currentRevision = revRow?.revision_number ?? 1
 
     const [stagesResult, rulesResult, approvalsResult] = await Promise.all([
@@ -338,14 +355,24 @@ export default async function recordsRoutes(app) {
     // always did, because it has no track rows at all.
     let requestApprovalsByStage = null
     if (usesWorkflow(record.record_type)) {
-      const { data: reqs } = await db.from('transition_requests')
+      // Neither read may fail into "nobody has approved" (STEADY_2 item 1,
+      // class C; Verification 43: a wrong empty is a positive claim).
+      const { data: reqs, error: reqsErr } = await db.from('transition_requests')
         .select('id, from_stage, status, kind, requested_at')
         .eq('record_id', record.id).eq('kind', 'transition')
         .order('requested_at', { ascending: false })
+      if (reqsErr) {
+        request.log.error({ err: reqsErr }, 'failed to read transition requests for stage approvals')
+        return reply.code(500).send({ error: reqsErr.message })
+      }
       const ids = (reqs ?? []).map((r) => r.id)
-      const { data: allApprovals } = ids.length
+      const { data: allApprovals, error: allApprovalsErr } = ids.length
         ? await db.from('approvals').select('request_id, track, decision').in('request_id', ids)
-        : { data: [] }
+        : { data: [], error: null }
+      if (allApprovalsErr) {
+        request.log.error({ err: allApprovalsErr }, 'failed to read approvals for stage approvals')
+        return reply.code(500).send({ error: allApprovalsErr.message })
+      }
       const byRequest = new Map()
       for (const a of allApprovals ?? []) {
         if (a.decision !== 'approved') continue
@@ -536,13 +563,19 @@ export default async function recordsRoutes(app) {
       return { from_stage: fromStage, to_stage: null, blocking: [], requirements: [] }
     }
 
-    const { data: revRow } = await db
+    // A failed read must not evaluate the gate against revision 1 and no
+    // payload (STEADY_2 item 1, class C).
+    const { data: revRow, error: revRowErr } = await db
       .from('record_revisions')
       .select('revision_number, payload')
       .eq('record_id', record.id)
       .order('revision_number', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (revRowErr) {
+      request.log.error({ err: revRowErr }, 'failed to read the current revision for exit criteria')
+      return reply.code(500).send({ error: revRowErr.message })
+    }
     const currentRevision = revRow?.revision_number ?? 1
 
     const { requirements, blocking, error: blockingErr } = await computeBlocking(db, record, fromStage, nextStage.stage_name, currentRevision, revRow?.payload)
