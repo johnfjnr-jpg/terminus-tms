@@ -126,3 +126,7 @@ STEADY_2: rulings on stop 1 (2026-12-15). Append verbatim and report the commit 
 Continue as ruled: the fixes (classes A and B first, then C and D, then the 26 and 307), with the PATCH /opportunities/:id probe; turn the strict guard on at zero. Then items 2a to 2c, then the 2d dry run and the item 3 diff, and the second stop. Nothing deletes.
 
 Do not run git push. Pushes are John's alone.
+
+### Migration C applied, 2026-12-18, appended verbatim (John)
+
+Migration C (20261215000001) APPLIED by John 2026-12-18: C-2 rehearsal green; applied in begin/commit; ledger row confirmed present; live check (the C-1 block, rerun after the apply) green. Live function now carries the exists guard.
