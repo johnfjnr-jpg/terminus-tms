@@ -20,6 +20,8 @@ import assert from 'node:assert/strict'
 import { adminClient, newRunTag, resolveOwnerId } from '../verify-harness.mjs'
 
 let db, runTag, ownerId, recordId, contactA, contactB, roleAlpha, roleBeta, stanceUnknown
+// STEADY_2 item 2b: purgeRun's floor for this run (see after()).
+const FLOOR = new Date(Date.now() - 5 * 60000).toISOString()
 const created = { records: [], links: [] }
 
 const mkRecord = async (record_type, extra = {}) => {
@@ -64,16 +66,23 @@ before(async () => {
 })
 
 after(async () => {
-  // Links are hard deleted, records soft deleted, per Verification rule 11.
-  // Stance entries cascade with their link and are re-queried below rather
-  // than assumed.
-  for (const id of created.links) await db.from('record_contacts').delete().eq('id', id)
-  for (const id of created.records) await db.from('records').update({ deleted_at: new Date().toISOString() }).eq('id', id)
-  const { data: liveLinks } = await db.from('record_contacts').select('id').eq('record_id', recordId)
-  const { data: liveRecs } = await db.from('records').select('id').in('id', created.records).is('deleted_at', null)
-  console.log('\n  teardown verified:', JSON.stringify({
-    runTag, linksRemaining: liveLinks?.length ?? 0, recordsStillLive: liveRecs?.length ?? 0,
-  }))
+  // Links are hard deleted, records soft deleted and re-queried, then (STEADY_2
+  // item 2b, John 2026-12-17) the records are PURGED through purgeRun mode
+  // 'floor', as Fixtures.teardown does. Every write's error is checked
+  // (Verification 8): this teardown used to discard them, so a failed soft
+  // delete printed "recordsStillLive: 0" from a null.
+  const must = ({ data, error }, what) => { if (error) throw new Error(`teardown ${what}: ${error.message}`); return data }
+  for (const id of created.links) must(await db.from('record_contacts').delete().eq('id', id).select('id'), 'link delete')
+  for (const id of created.records) {
+    const d = must(await db.from('records').update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id'), 'soft delete')
+    if (d.length !== 1) throw new Error(`teardown soft delete affected ${d.length} rows, expected 1`)
+  }
+  const liveLinks = must(await db.from('record_contacts').select('id').eq('record_id', recordId), 'links re-query')
+  const liveRecs = must(await db.from('records').select('id').in('id', created.records).is('deleted_at', null), 'records re-query')
+  if (liveLinks.length || liveRecs.length) throw new Error(`teardown left ${liveLinks.length} links and ${liveRecs.length} live records`)
+  const { purgeRun } = await import('../fixtures.mjs')
+  const { purged } = await purgeRun(db, ownerId, [runTag], created.records, { mode: 'floor', floor: FLOOR })
+  console.log('\n  teardown verified:', JSON.stringify({ runTag, linksRemaining: 0, recordsStillLive: 0, recordsPurged: purged }))
 })
 
 test('exactly one role source: the CHECK refuses two, and refuses none', async () => {

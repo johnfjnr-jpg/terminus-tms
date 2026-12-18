@@ -242,6 +242,12 @@ export class Fixtures {
     this.versions = []
     this.contactLinks = []
     // Deliberately absent: reference_number_counters. See teardown().
+    // STEADY_2 item 2b (John 2026-12-17): the floor for purgeRun's 'floor'
+    // mode. A record in this run's set created before it was left by an
+    // earlier run, and the purge stops on it. Five minutes early, as
+    // fixtures.mjs's RUN_FLOOR, so a local clock ahead of the database's
+    // cannot make this run's own first record read as older than its run.
+    this.floor = new Date(Date.now() - 5 * 60000).toISOString()
   }
 
   // document_kind added Round 11 Phase 6. This signature DESTRUCTURES a fixed
@@ -380,9 +386,36 @@ export class Fixtures {
     if (problems.length) {
       throw new Error(`TEARDOWN FAILED (${problems.length} problem(s)):\n  - ${problems.join('\n  - ')}`)
     }
+
+    // ── STEADY_2 item 2b: THE RUN PURGES ITS OWN RECORDS (John 2026-12-17) ──
+    //
+    // Only after the soft delete above has been RE-QUERIED and found complete,
+    // so a purge never starts from a set the teardown could not account for.
+    // purgeRun mode 'floor': the set is exactly the ids this run created and
+    // soft-deleted; any of them created before this.floor stops it; every
+    // record must be the pinned probe owner's (item 2a); anything outside the
+    // set pointing in stops it; every stop comes before its first write. It
+    // removes the rows under the records too (revisions, audit, requests,
+    // approvals, versions, links, cascade satellites) and then re-queries
+    // every table and throws on any residue. reference_number_counters is
+    // never touched, so the Milestone 4 collision this comment names below
+    // cannot recur: the counters stay.
+    //
+    // Measured red first: one test:db run before this change left 72
+    // soft-deleted records and 37 revisions under the probe account.
+    //
+    // Imported here, not at the top: fixtures.mjs reads session-ref.json at
+    // load, and only a teardown that has records to purge needs it.
+    let recordsPurged = 0
+    if (this.records.length) {
+      const { purgeRun } = await import('./fixtures.mjs')
+      const owner = await resolveOwnerId(this.db)
+      recordsPurged = (await purgeRun(this.db, owner, [this.runTag], [...new Set(this.records)], { mode: 'floor', floor: this.floor })).purged
+    }
     return {
       runTag: this.runTag,
       recordsSoftDeleted: this.records.length,
+      recordsPurged,
       rulesDeleted: this.rules.length,
       approvalsDeleted: this.approvals.length,
       contactLinksDeleted: this.contactLinks.length,
