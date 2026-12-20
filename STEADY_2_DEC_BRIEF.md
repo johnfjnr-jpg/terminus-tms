@@ -157,3 +157,27 @@ BEFORE John's run: re-run STEADY_1's engine probe (scripts/steady-1/probe-purge-
 Then STOP and tell John the probe result. John runs the harness purge himself. After his run: verify independently (a dry run at the same cutoff finds 0 to delete and the same 6 kept; census line; the 23 rules gone), then the full gate, merge --no-ff, merged gate, git ls-remote, close-out ending "ready for John's push".
 
 Do not run git push. Pushes are John's alone.
+
+### STEADY_2 pushed, 2026-12-20, appended verbatim (John)
+
+STEADY_2: PUSHED by John, 2026-12-20. origin/main = 5da07f24245c8cbeeb2ad497e14ad9196ced9c77 (2a9ef37..5da07f2, fast-forward).
+
+1. git fetch origin; confirm local main and origin/main both read 5da07f2, only the two untracked export files in git status. Stay on main.
+2. Record the push in STEADY_2_DEC_BRIEF.md through scripts/edit.mjs, with the parked reliability queue: the 18 combined `error || !row` checks; GET /leads's read unexercised live; the audit-row RPC (audit write in the same transaction); e2 (0.23 ms, re-queued); the cold GET /api/contacts second (DB query under 2 ms); HTTP gate stages do not self-purge (868 records since 2026-12-13); Next Stage's two coordinated writers; records_variant_idx and records_industry_id_idx unused; prototype term-quote-tab artboards 4 and 6 carry 3,978,240 (correct 4,026,624.00).
+3. Commit that docs change only. Report the hash and STOP. Do not push.
+
+Do not run git push. Pushes are John's alone.
+
+**Checked 2026-12-20 after `git fetch origin`:** local `main` and `origin/main` both read `5da07f24245c8cbeeb2ad497e14ad9196ced9c77`; `git status` shows only the two untracked exports. STEADY_2 is closed and published.
+
+**The parked reliability queue, carried out of STEADY_2:**
+
+1. The 18 combined `error || !row` checks.
+2. GET /leads's fixed read, unexercised live (0 leads).
+3. The audit-row RPC: each audit write in the same transaction as its main write.
+4. e2, re-queued (difference measured at 0.23 ms).
+5. The cold GET /api/contacts second (the DB query itself is under 2 ms).
+6. The HTTP gate stages do not self-purge (868 records since 2026-12-13).
+7. Next Stage's two coordinated writers.
+8. `records_variant_idx` and `records_industry_id_idx`, unused.
+9. The prototype's term-quote-tab artboards 4 and 6 carry 3,978,240; the correct figure is 4,026,624.00.
